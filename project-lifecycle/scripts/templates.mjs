@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 const assets = fileURLToPath(new URL('../assets/', import.meta.url))
-export const VERSION = '1.0.0'
+export const VERSION = '1.1.0'
 const ignored = [
   '.env*',
   '.npmrc',
@@ -117,6 +117,7 @@ ${stack} 工程。示例不连接外部服务。配置格式见 config.example.j
 ## 离线验收
 以下从项目根目录执行，脚本不安装依赖。测试只依赖本地环境。全量验证已含基础检查，勿串行重复运行。
 ~~~sh
+${cmd} --help
 ${cmd} unit demo
 ${cmd} check
 ${cmd} verify
@@ -126,6 +127,7 @@ ${cmd} sync-map
 ${cmd} refs greet
 ${cmd} screen
 ~~~
+命令成功返回 0，测试失败或待复审返回 1，参数错误或检查被阻断返回 2。sync-map 不带参数会写入地图，仅检查时加 --check。
 变更前选一种备份。L0/L1 首次写入每个文件前保存原件，新增路径也登记。L2/L3 直接全量。归档默认位于 ../_archives/项目名，可设置 PROJECT_ARCHIVE_ROOT。每次运行使用独立目录，保留证据。
 ~~~sh
 ${cmd} before L1 work ${demo}
@@ -166,10 +168,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-${py ? 'python' : 'node'}@v4
+      - uses: actions/setup-${py ? 'python@v5' : 'node@v4'}
         with:
           ${py ? 'python' : 'node'}-version: '${py ? '3.12' : '24'}'
-${ts ? '      - run: echo "PL_TSC=$(npm root -g)/typescript/lib/tsc.js" >> "$GITHUB_ENV"\n' : ''}      - run: ${cmd} check`,
+${
+  ts
+    ? `      - name: Provision TypeScript
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/ts" typescript@5.9.3
+          echo "PL_TSC=$RUNNER_TEMP/ts/node_modules/typescript/lib/tsc.js" >> "$GITHUB_ENV"
+`
+    : ''
+}      - run: ${cmd} check`,
   )
   add(
     demo,
@@ -180,7 +190,7 @@ ${ts ? '      - run: echo "PL_TSC=$(npm root -g)/typescript/lib/tsc.js" >> "$GIT
   if (ts)
     add(
       'tsconfig.json',
-      '{"compilerOptions":{"strict":true,"target":"ES2022","module":"ESNext","noEmit":true,"skipLibCheck":true,"types":[]},"include":["src/**/*.ts"]}',
+      '{"compilerOptions":{"strict":true,"target":"ES2022","module":"ESNext","rootDir":".","noEmit":true,"skipLibCheck":true,"types":[]},"include":["src/**/*.ts"]}',
     )
   if (web)
     add(
@@ -197,7 +207,7 @@ server.listen(0,'127.0.0.1',()=>console.log('http://127.0.0.1'+':'+server.addres
   if (web)
     add(
       'index.html',
-      '<!doctype html><html lang="en"><meta charset="utf-8"><title>Local demo</title><button>Greet</button><output></output><script type="module">import {greet} from "./src/demo.mjs";document.querySelector("button").onclick=()=>document.querySelector("output").textContent=greet("Ada")</script></html>',
+      '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Local demo</title><button>Greet</button><output></output><script type="module">import {greet} from "./src/demo.mjs";document.querySelector("button").onclick=()=>document.querySelector("output").textContent=greet("Ada")</script></html>',
     )
   if (py) {
     add('test/__init__.py', '# Isolate local tests.')

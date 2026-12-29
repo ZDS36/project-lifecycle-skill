@@ -58,7 +58,27 @@ def run_tests(mode,mod,ident):
     save(folder/'result.json',result)
     return dict(result,steps=[[s['name'],s['ms'],s['ok']] for s in steps],passed=sum(s['passed'] for s in steps))
 
-def main(action,*args):
+USAGE = {
+    'unit': (1, 2), 'check': (0, 1), 'verify': (0, 1), 'audit': (0, 0),
+    'sync-map': (0, 1), 'refs': (1, 1), 'check-git': (0, 0), 'export-clean': (1, 2),
+    'before': (2, sys.maxsize), 'extend': (2, sys.maxsize), 'escalate': (2, 2),
+    'status': (1, 1), 'after': (3, 3), 'screen': (0, 0),
+}
+
+def main(action=None,*args):
+    if action in ('--help','-h') and not args:
+        return dict(commands=list(USAGE), guide='README.md#离线验收')
+    require(action in USAGE, 'unknown command; use --help')
+    lo, hi = USAGE[action]
+    require(lo <= len(args) <= hi, 'invalid arguments for '+action+'; see README.md')
+    for i, arg in enumerate(args):
+        placeholder = action == 'after' and i == 1 and arg == '-'
+        require(arg.strip() and (not arg.lstrip().startswith('-') or action == 'sync-map' or placeholder),
+                'invalid argument for '+action)
+    if action == 'sync-map':
+        require(not args or args == ('--check',), 'expected --check')
+    if action == 'before' and args[0] in ('L2','L3'):
+        require(len(args) == 2, 'full backup does not take paths')
     if action in ('unit','check','verify'):
         mod,ident=(list(args)+[None,None])[:2]
         return run_tests(action,mod,ident if action=='unit' else mod)

@@ -150,7 +150,7 @@ export function gather(base = root, kind = 'source', strict = false) {
         continue
       }
       if (!included(p, kind)) {
-        if (strict || (!release && /\.(m?[jt]sx?|cjs|py|html?|css)$/i.test(p))) fail('unlisted file: ' + p)
+        if (strict || (!release && /\.([cm]?[jt]sx?|py|html?|css)$/i.test(p))) fail('unlisted file: ' + p)
         continue
       }
       if (!e.isFile() || Object.hasOwn(result, p) || p === '__proto__') fail('invalid entry')

@@ -114,7 +114,7 @@ def gather(base=ROOT,kind='source',strict=False):
             if f.is_dir():
                 walk(f)
             elif not included(p,kind):
-                require(not strict and (kind=='release' or not re.search(r'\.(m?[jt]sx?|cjs|py|html?|css)$',p,re.I)),'unlisted file: '+p)
+                require(not strict and (kind=='release' or not re.search(r'\.([cm]?[jt]sx?|py|html?|css)$',p,re.I)),'unlisted file: '+p)
             else:
                 require(p!='__proto__','invalid entry')
                 data=checked(base,p).read_bytes()

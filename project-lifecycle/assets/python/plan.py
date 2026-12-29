@@ -6,6 +6,7 @@ from files import CONFIG, ROOT, checked, digest, gather, require, scan
 def contract(mode,mod):
     require(mode in ('unit','check','verify'),'invalid mode')
     inputs={'scripts/manifest.json',*('scripts/'+m+'.py' for m in ('lifecycle','files','batch','navigation','plan'))}
+    registered = set(CONFIG.get('testHelpers', []))
     files=set()
     ids=set()
     for t in CONFIG['tests']+CONFIG['special']:
@@ -13,6 +14,7 @@ def contract(mode,mod):
         name=str(checked(ROOT,t['file'])).lower()
         require(t['id'] not in ids and name not in files,'duplicate test file or id')
         ids.add(t['id'])
+        registered.add(t['file'])
         files.add(name)
     tests=[t for t in CONFIG['tests'] if mode!='unit' or t['id']==mod]
     require(tests,'missing suite')
@@ -23,7 +25,7 @@ def contract(mode,mod):
         for p in gather():
             f=ROOT/p
             if p.endswith('.py') and f.name!='__init__.py' and (f.name.startswith('test') or f.name.endswith('_test.py') or set(f.parts[len(ROOT.parts):-1])&{'test','tests','spec'}):
-                require(any(t['file']==p for t in CONFIG['tests']+CONFIG['special']) or p in CONFIG.get('testHelpers',[]),'undispatched test: '+p)
+                require(p in registered,'undispatched test: '+p)
     for t in tests:
         inputs.add(t['file'])
         inputs.update(t.get('inputs',[]))

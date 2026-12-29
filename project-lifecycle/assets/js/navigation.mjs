@@ -7,19 +7,25 @@ const content = (p) => fs.readFileSync(checked(root, p), 'utf8')
 function budget(s, lines, bytes) {
   return s.trimEnd().split('\n').length <= lines && Buffer.byteLength(s) <= bytes
 }
-function locate(item) {
+// Index declarations once per file and discard the cache after this sync.
+function indexFile(file) {
+  const entries = new Map()
+  const declaration =
+    /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function|class|let|const|var)\s+([A-Za-z_$][\w$]*)/
+  content(file)
+    .split('\n')
+    .forEach((line, index) => {
+      const name = declaration.exec(line)?.[1]
+      if (name) entries.set(name, entries.has(name) ? null : index + 1)
+    })
+  return entries
+}
+function locate(item, cache) {
   const { file, symbol, test, topic } = item
   checked(root, test)
-  if (!/^[a-zA-Z_$][\w$]*$/.test(symbol)) fail('bad symbol')
-  const re = new RegExp(
-    '^\\s*(?:export\\s+)?(?:default\\s+)?(?:async\\s+)?(?:function|class|let|const|var)\\s+' +
-      symbol.replaceAll('$', '\\$') +
-      '(?![\\w$])',
-  )
-  const lines = content(file)
-    .split('\n')
-    .flatMap((s, i) => (re.test(s) ? [i + 1] : []))
-  if (lines.length !== 1) fail('ambiguous or absent: ' + symbol)
+  if (!cache.has(file)) cache.set(file, indexFile(file))
+  const line = cache.get(file).get(symbol)
+  if (!line) fail('ambiguous or absent: ' + symbol)
   const related = (item.related || []).map((p) => {
     checked(root, p)
     return p
@@ -30,7 +36,7 @@ function locate(item) {
     ' → ' +
     file +
     ':' +
-    lines[0] +
+    line +
     ' #' +
     symbol +
     ' → ' +
@@ -39,7 +45,8 @@ function locate(item) {
   )
 }
 export function sync(check = true) {
-  const rows = config.map.map(locate)
+  const cache = new Map()
+  const rows = config.map.map((item) => locate(item, cache))
   if (!rows.length) fail('empty map')
   const pages = { 'docs/MAP.md': rows }
   if (!budget(rows.join('\n'), 150, 12000) || fs.existsSync(path.join(root, 'docs/ai/modules/part-1.md'))) {
@@ -56,6 +63,19 @@ export function sync(check = true) {
           p,
       )
     }
+  }
+  // Retire only generated rows on surplus pages. Preserve files and authored notes.
+  const active = Object.keys(pages).length
+  const folder = path.join(root, 'docs/ai/modules')
+  if (active > 1) {
+    for (let d = folder; d !== root; d = path.dirname(d))
+      if (fs.existsSync(d) && fs.lstatSync(d).isSymbolicLink()) fail('linked docs')
+    if (fs.existsSync(folder))
+      for (const name of fs.readdirSync(folder)) {
+        if (!/^part-[1-9]\d*\.md$/.test(name)) continue
+        const p = 'docs/ai/modules/' + name
+        if (!Object.hasOwn(pages, p) && content(p).includes('<!-- lifecycle:map -->')) pages[p] = []
+      }
   }
   for (const [p, ls] of Object.entries(pages)) {
     const f = path.join(root, p)
@@ -81,7 +101,7 @@ export function sync(check = true) {
       fs.writeFileSync(f, next, { flag: old === undefined ? 'wx' : 'w' })
     }
   }
-  return { pages: Object.keys(pages).length, entries: rows.length }
+  return { pages: active, entries: rows.length }
 }
 export function refs(term) {
   if (!term || term.length < 2) fail('expected symbol')

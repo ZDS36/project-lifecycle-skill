@@ -4,16 +4,35 @@ permissions:
   contents: read
 jobs:
   fixtures:
-    runs-on: ubuntu-latest
+    name: ${{ matrix.os }} · Node ${{ matrix.node }} · Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            node: '24'
+            python: '3.12'
+          - os: windows-latest
+            node: '22.18.0'
+            python: '3.10'
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: ${{ matrix.node }}
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: ${{ matrix.python }}
+      - name: Check skill metadata and documentation
+        run: node test/repository.mjs
       - name: Provision TypeScript outside the worktree
-        run: npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/ts" typescript@5.9.3
-      - name: Offline fixtures
-        run: PL_TSC="$RUNNER_TEMP/ts/node_modules/typescript/lib/tsc.js" node test/acceptance.mjs
+        shell: pwsh
+        run: npm install --ignore-scripts --no-audit --no-fund --prefix "$env:RUNNER_TEMP/ts" typescript@5.9.3
+      - name: Run offline fixtures
+        env:
+          PL_TSC: ${{ runner.temp }}/ts/node_modules/typescript/lib/tsc.js
+        run: node test/acceptance.mjs

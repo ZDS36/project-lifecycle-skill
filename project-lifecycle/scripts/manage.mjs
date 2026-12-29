@@ -36,7 +36,24 @@ function detect(root) {
   return 'js'
 }
 function plan([action, target, stack, ...options]) {
-  if (!['init', 'adopt', 'upgrade', 'audit'].includes(action) || !target)
+  if (['-h', '--help'].includes(action) && target === undefined)
+    return {
+      version: VERSION,
+      usage: 'manage.mjs init|adopt|upgrade|audit TARGET STACK [--apply]',
+      stacks: ['node', 'js', 'ts', 'python', 'web', 'auto'],
+      default: 'preview',
+      audit: 'read-only',
+      conflicts: [],
+    }
+  if (
+    target?.trim().startsWith('-') ||
+    stack?.trim().startsWith('-') ||
+    (stack !== undefined && !stack) ||
+    options.length > 1 ||
+    (options.length && (options[0] !== '--apply' || action === 'audit'))
+  )
+    stop('unexpected argument; use --help (preview is the default)')
+  if (!['init', 'adopt', 'upgrade', 'audit'].includes(action) || !target?.trim())
     stop('init|adopt|audit|upgrade TARGET [node|js|ts|python|web|auto] [--apply]')
   const root = path.resolve(target),
     exists = stat(root)
@@ -48,6 +65,14 @@ function plan([action, target, stack, ...options]) {
   const previous = stat(meta) ? read(meta) : null
   const saved = previous ? JSON.parse(previous) : null
   if (saved && (saved.format !== 1 || !saved.base || !saved.version)) stop('unknown ownership record')
+  if (
+    saved &&
+    action === 'upgrade' &&
+    saved.version !== VERSION &&
+    (!/^\d+\.\d+\.\d+$/.test(saved.version) ||
+      saved.version.localeCompare(VERSION, 'en', { numeric: true }) > 0)
+  )
+    stop('unknown or newer template version; refusing downgrade')
   const type = stack && stack !== 'auto' ? stack : saved?.stack || (exists ? detect(root) : 'node')
   if (saved && saved.stack !== type) stop('stack change requires manual migration')
   if (action === 'init' && exists && !saved && fs.readdirSync(root).length)
@@ -66,6 +91,8 @@ function plan([action, target, stack, ...options]) {
     const f = path.join(root, p)
     plain(f)
     const old = stat(f) ? hash(fs.readFileSync(f)) : null
+    // The first history row belongs to the project, not to later template versions.
+    if (p === 'docs/HISTORY.md' && old && saved && base[p]) continue
     if (old === hash(value)) {
       base[p] = old
       continue

@@ -12,6 +12,7 @@ export function contract(mode, mod) {
     'scripts/navigation.mjs',
     'scripts/batch.mjs',
   ])
+  const registered = new Set(config.testHelpers || [])
   const tests = new Set(),
     ids = new Set()
   for (const t of [...config.tests, ...config.special]) {
@@ -19,6 +20,7 @@ export function contract(mode, mod) {
       fail('invalid test declaration')
     const name = checked(root, t.file).toLowerCase()
     if (tests.has(name) || ids.has(t.id)) fail('duplicate test file or id')
+    registered.add(t.file)
     tests.add(name)
     ids.add(t.id)
   }
@@ -31,8 +33,7 @@ export function contract(mode, mod) {
       if (
         (/(?:^|\/)(?:test(?:[-_.][^/]*)?|[^/]*[._-](?:spec|test))\.[cm]?[jt]sx?$/i.test(p) ||
           /(^|\/)(__tests__|tests?|spec)\/.*\.[cm]?[jt]sx?$/i.test(p)) &&
-        ![...config.tests, ...config.special].some((t) => t.file === p) &&
-        !(config.testHelpers || []).includes(p)
+        !registered.has(p)
       )
         fail('undispatched test: ' + p)
       if (/\.[cm]?js$/.test(p)) jobs.push(['syntax:' + p, ['--check', p]])

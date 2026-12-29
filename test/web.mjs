@@ -31,6 +31,8 @@ try {
     const page = await browser.newPage()
     await page.setViewportSize({ width, height: 768 })
     await page.goto(url)
+    assert.equal(await page.evaluate(() => window.innerWidth), width)
+    assert.equal(await page.locator('meta[name=viewport]').count(), 1)
     const button = page.getByRole('button', { name: 'Greet' })
     assert.equal(await button.count(), 1)
     assert.equal(await page.locator('output').textContent(), '')

@@ -95,7 +95,41 @@ function runTests(mode, mod, id) {
     passed: steps.reduce((a, s) => a + (s.passed || 0), 0),
   }
 }
+const usage = {
+  unit: [1, 2],
+  check: [0, 1],
+  verify: [0, 1],
+  audit: [0, 0],
+  'sync-map': [0, 1],
+  refs: [1, 1],
+  'check-git': [0, 0],
+  'export-clean': [1, 2],
+  before: [2, Infinity],
+  extend: [2, Infinity],
+  escalate: [2, 2],
+  status: [1, 1],
+  after: [3, 3],
+  screen: [0, 0],
+}
 function main([action, ...args]) {
+  if (['--help', '-h'].includes(action) && !args.length)
+    return { commands: Object.keys(usage), guide: 'README.md#离线验收' }
+  if (!Object.hasOwn(usage, action)) fail('unknown command; use --help')
+  const [min, max] = usage[action]
+  if (
+    args.length < min ||
+    args.length > max ||
+    args.some(
+      (a, i) =>
+        !a.trim() ||
+        (a.trim().startsWith('-') &&
+          action !== 'sync-map' &&
+          !(action === 'after' && i === 1 && a === '-')),
+    ) ||
+    (action === 'sync-map' && args.length && args[0] !== '--check') ||
+    (action === 'before' && ['L2', 'L3'].includes(args[0]) && args.length !== 2)
+  )
+    fail('invalid arguments for ' + action + '; see README.md')
   if (['check', 'verify', 'unit'].includes(action))
     return runTests(action, args[0], args[action === 'unit' ? 1 : 0])
   if (action === 'sync-map') return sync(args[0] === '--check')

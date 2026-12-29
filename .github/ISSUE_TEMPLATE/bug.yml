@@ -1,0 +1,27 @@
+name: 问题反馈 · Bug report
+description: 报告可复现的问题。请先移除隐私数据。 / Report a reproducible issue with sensitive data removed.
+body:
+  - type: markdown
+    attributes:
+      value: 请勿粘贴账号、密钥、私有路径、完整日志或真实项目归档。Never include credentials, private paths or raw project archives.
+  - type: input
+    id: environment
+    attributes:
+      label: 环境 / Environment
+      placeholder: Windows 11, Node 24, Python 3.12, template 1.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 最小复现步骤 / Minimal reproduction
+      description: 使用虚构数据，列出模式、技术栈和操作步骤。Include the mode, stack and steps using synthetic data.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 期望和实际结果 / Expected and actual results
+      description: 附上脱敏错误摘要和退出码。Include a redacted error summary and exit code.
+    validations:
+      required: true

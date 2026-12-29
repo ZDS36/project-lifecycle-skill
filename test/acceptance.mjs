@@ -62,12 +62,35 @@ function reportFor(batch, id, reviewers) {
   }
 }
 
+const untouched = path.join(tmp, 'dry run')
+for (const args of [['node', '--dry-run', '--apply'], ['node', '--apply', '--apply'], ['--apply']]) {
+  call(node, [gen, 'init', untouched, ...args], 2)
+  assert.ok(!fs.existsSync(untouched))
+}
+const currentVersion = call(node, [gen, '--help']).version
+assert.match(currentVersion, /^\d+\.\d+\.\d+$/)
+const future = init('node', 'future')
+const lockFile = path.join(future, 'scripts/lifecycle.lock.json')
+const live = parse(lockFile)
+assert.equal(live.version, currentVersion)
+put(lockFile, { ...live, version: '999.0.0' })
+const kept = sha(lockFile)
+call(node, [gen, 'upgrade', future, 'auto', '--apply'], 2)
+assert.equal(sha(lockFile), kept)
+const history = path.join(future, 'docs/HISTORY.md')
+put(history, '# Prior work\n')
+put(lockFile, { ...live, version: '0.9.0', base: { ...live.base, 'docs/HISTORY.md': sha(history) } })
+call(node, [gen, 'upgrade', future, 'auto', '--apply'])
+assert.equal(fs.readFileSync(history, 'utf8'), '# Prior work\n')
+assert.equal(parse(lockFile).version, currentVersion)
 for (const stack of ['node', 'js', 'ts', 'web', 'python']) {
   const d = init(stack, '中文 ' + stack)
   const cmd = cli(stack, d)
   const source = path.join(d, 'src/demo.' + ({ python: 'py', ts: 'ts' }[stack] || 'mjs'))
   const orig = fs.readFileSync(source, 'utf8')
   assert.equal(call(node, [gen, 'init', d, stack, '--apply']).applied, false)
+  assert.equal(call(node, [gen, 'upgrade', d, 'auto', '--apply']).applied, false)
+  assert.ok(cmd(['--help']).commands.includes('verify'))
   assert.equal(cmd(['unit', 'demo']).passed, 1)
   assert.equal(cmd(['verify']).passed, 3)
   cmd(['unit', 'absent'], 2)
@@ -90,9 +113,70 @@ for (const stack of ['node', 'js', 'ts', 'web', 'python']) {
     rel = py ? 'src/demo.py' : 'src/demo.mjs'
   const arch = path.join(tmp, '_archives', path.basename(d))
   const report = path.join(tmp, stack + '.json')
+  for (const args of [
+    ['audit', 'extra'],
+    ['export-clean', '-h'],
+    ['export-clean', '-v'],
+    ['before', 'L1', 'work', '   '],
+    ['before', 'L1', 'work', '-h'],
+    ['verify', '', 'bad'],
+    ['unit'],
+    ['export-clean', path.join(tmp, 'noop'), '--typo'],
+  ])
+    cmd(args, 2)
+  assert.ok(!fs.existsSync(path.join(tmp, 'noop')))
+  for (const name of ['-h', '-v']) assert.ok(!fs.existsSync(path.join(d, name)))
+  assert.ok(!fs.existsSync(path.join(arch, 'batches')))
+  const docBatch = cmd(['before', 'L0', 'format', 'README.md']).BATCH_ID
+  put(report, { id: docBatch, digest: cmd(['status', docBatch]).digest, passed: true, summary: 'fixture' })
+  assert.equal(cmd(['after', docBatch, '-', report]).status, 'pass')
+  const mapFile = path.join(d, 'docs/MAP.md')
+  const large = init(stack, 'map ' + stack)
+  const many = cli(stack, large)
+  const cfgPath = path.join(large, 'scripts/manifest.json')
+  const largeCfg = parse(cfgPath)
+  const first = largeCfg.map[0]
+  const entries = Array.from({ length: 153 }, (_, i) => ({
+    ...first,
+    symbol: 'route' + i,
+    topic: 'topic' + i,
+  }))
+  put(cfgPath, { ...largeCfg, map: [first, ...entries] })
+  const declarations = entries.map(({ symbol }) =>
+    py ? 'def ' + symbol + '(): return 1' : 'export function ' + symbol + '() { return 1 }',
+  )
+  const srcLarge = path.join(large, first.file)
+  put(srcLarge, orig + '\n' + declarations.join('\n'))
+  assert.equal(many(['sync-map']).pages, 6)
+  const page = (n) => path.join(large, 'docs/ai/modules/part-' + n + '.md')
+  const prior = sha(page(1))
+  assert.equal(many(['sync-map', '--check']).entries, 154)
+  declarations[85] = '\n' + declarations[85]
+  put(srcLarge, orig + '\n' + declarations.join('\n'))
+  many(['sync-map', '--check'], 2)
+  many(['sync-map'])
+  assert.equal(sha(page(1)), prior)
+  const actualLine =
+    fs
+      .readFileSync(srcLarge, 'utf8')
+      .split('\n')
+      .findIndex((s) => s.includes('route85(')) + 1
+  assert.ok(fs.readFileSync(page(3), 'utf8').includes(':' + actualLine + ' #route85 '))
+  many(['sync-map', '--check'])
+  fs.appendFileSync(page(3), '\nUser note\n')
+  put(cfgPath, largeCfg)
+  many(['sync-map', '--check'], 2)
+  assert.equal(many(['sync-map']).pages, 2)
+  assert.ok(fs.readFileSync(page(3), 'utf8').endsWith('User note\n'))
+  assert.ok(!fs.readFileSync(page(3), 'utf8').includes('#route'))
+  many(['sync-map', '--check'])
+  const oldMap = sha(mapFile)
   const b = cmd(['before', 'L1', 'work', rel]).BATCH_ID
   put(source, '\n' + orig)
   cmd(['sync-map', '--check'], 2)
+  cmd(['sync-map', '--chek'], 2)
+  cmd(['sync-map', '--check', 'extra'], 2)
+  assert.equal(sha(mapFile), oldMap)
   cmd(['sync-map'])
   cmd(['extend', b, 'src/new.txt'])
   const unit = cmd(['unit', 'demo', b])
@@ -213,6 +297,12 @@ for (const stack of ['node', 'js', 'ts', 'web', 'python']) {
     cmd(['verify'], 2)
     helpers.push(rel)
   }
+  const outside = path.join(d, 'unlisted.test.cts')
+  put(outside, 'throw Error()')
+  cmd(['audit'], 2)
+  const restored = { ...cfg, source: [...cfg.source, 'unlisted.test.cts'], testHelpers: helpers }
+  put(manifest, restored)
+  cmd(['audit'])
   const md = path.join(d, 'AGENTS.md')
   fs.appendFileSync(md, '\n'.repeat(3) + 'x'.repeat(300))
   cmd(['audit'], 2)

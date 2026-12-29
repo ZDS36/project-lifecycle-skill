@@ -1,12 +1,57 @@
 # Project Lifecycle
 
-给 Codex 用的项目工程管理 Skill。新建项目时生成可运行的骨架，接手旧项目时保留已有约定。后续改动按风险安排测试和独立复核，换一个会话也能从项目地图找到相关代码。
+**简体中文** · [English](README.en.md)　[![CI](https://github.com/ZDS36/project-lifecycle-skill/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/ZDS36/project-lifecycle-skill/actions/workflows/check.yml) · [Apache-2.0](LICENSE)
 
-**空目录用 `init`，已有代码先用 `audit`，决定接管再用 `adopt`。** 安装后在 Codex 中打开目标项目，直接发送下面任意一条提示。每次只选一种模式。
+一个按需调用的 Codex Skill，帮你回答三个问题。**从哪里读代码？改完要测什么？什么时候需要独立复核？**
 
-[安装](#安装) · [第一次使用](#第一次使用) · [日常开发](#日常开发) · [命令行试用](#命令行试用) · [许可证](#许可证)
+新项目用 `init` 生成能直接运行的工程骨架。已有项目先用 `audit` 只读体检，再决定是否用 `adopt` 接入。接入后，导航和验收入口保存在项目里，普通工作无需反复加载全局 Skill。
+
+[安装](#安装) · [六种用法](#什么时候用) · [第一次使用](#第一次使用) · [分级验收](#日常开发) · [命令行试用](#命令行试用) · [参与贡献](CONTRIBUTING.md)
+
+## 安装
+
+支持 Codex。生成工具需要 **Node.js 22.18+**。可选模板有 Node.js、JavaScript、TypeScript、Python 和静态网站。其他技术栈由 Agent 按实际工具链适配。
+
+<details>
+<summary><strong>Windows · PowerShell</strong></summary>
+
+~~~powershell
+git clone https://github.com/ZDS36/project-lifecycle-skill.git
+if ($LASTEXITCODE -ne 0) { throw '克隆未完成，请检查目标目录。' }
+Set-Location -LiteralPath './project-lifecycle-skill' -ErrorAction Stop
+$base = Join-Path $HOME '.agents/skills'
+$target = Join-Path $base 'project-lifecycle'
+if (Test-Path -LiteralPath $target) { throw '目标已存在，请先对比版本。' }
+[IO.Directory]::CreateDirectory($base) | Out-Null
+Copy-Item -LiteralPath './project-lifecycle' -Destination $target -Recurse
+~~~
+
+</details>
+
+<details>
+<summary><strong>macOS / Linux · Bash</strong></summary>
+
+~~~bash
+git clone https://github.com/ZDS36/project-lifecycle-skill.git &&
+cd project-lifecycle-skill &&
+mkdir -p "$HOME/.agents/skills" &&
+mkdir "$HOME/.agents/skills/project-lifecycle" &&
+cp -R project-lifecycle/. "$HOME/.agents/skills/project-lifecycle/"
+~~~
+
+</details>
+
+也可下载 ZIP，把 [project-lifecycle/](project-lifecycle/) 子目录复制到 `~/.agents/skills/`。已有同名安装时先备份并对比定制，避免直接覆盖。安装后应能找到 `~/.agents/skills/project-lifecycle/SKILL.md`。
+
+在**目标项目**打开 Codex 新会话，选中 **Project Lifecycle** 或直接发送下面这条消息。
+
+~~~text
+$project-lifecycle audit 只读检查这个项目，告诉我从哪里启动、怎样验证，以及最值得先解决的一个问题。
+~~~
 
 ## 什么时候用
+
+以下提示发给 Codex。终端用户可直接看[命令行试用](#命令行试用)。
 
 | 当前需求 | 直接发给 Codex 的提示 | 预期结果 |
 | --- | --- | --- |
@@ -16,22 +61,6 @@
 | 修缺陷或加功能 | `$project-lifecycle develop 修复导出时漏掉最后一行的问题，先复现，再按影响范围验收。` | 定位关联模块、补回归、修复并报告验证结果 |
 | 更新了 Skill，想同步旧工程 | `$project-lifecycle upgrade 先对比模板差异，保留自定义脚本，验证后再迁移。` | 比较原模板、现有内容和新模板，记录迁移结果 |
 | 某个模块反复出错 | `$project-lifecycle evolve 检查导出模块近几次回归，只处理能验证行为不变的改进。` | 聚焦一个问题，重大架构调整先确认 |
-
-## 安装
-
-需要能加载 Skill 的 Codex 客户端。生成工具使用 **Node.js 22.18+**，内置 Node.js、JavaScript、TypeScript、Python 和静态网站模板。其他技术栈由 Agent 根据项目现有工具链适配。
-
-下载或克隆仓库后，在**本仓库根目录**执行以下 PowerShell 命令。安装的是包含 `SKILL.md` 的 [project-lifecycle/](project-lifecycle/) 子目录。
-
-~~~powershell
-$base = Join-Path $HOME '.agents/skills'
-$target = Join-Path $base 'project-lifecycle'
-if (Test-Path -LiteralPath $target) { throw '目标已存在，请先对比版本。' }
-[IO.Directory]::CreateDirectory($base) | Out-Null
-Copy-Item -LiteralPath './project-lifecycle' -Destination $target -Recurse
-~~~
-
-也可以手动复制到 `~/.agents/skills/project-lifecycle/`。安装后在目标项目打开新会话，选择 **Project Lifecycle** 或输入 `$project-lifecycle audit`。如果找不到，请检查 `SKILL.md` 是否直接位于该目录下，有没有多套一层文件夹。
 
 ## 第一次使用
 
@@ -90,15 +119,14 @@ node scripts/lifecycle.mjs export-clean ../sample-clean
 
 只在可信项目中运行已检查的脚本。测试入口提供临时目录与回环参数，实际离线隔离还取决于测试代码和运行环境。导出默认拒绝链接、非 UTF-8 文件及清单外源码，二进制资源需要单独设计规则。
 
-## 验证本仓库
+成功时，`verify` 的 JSON 输出应包含 `"status":"pass"` 和 `"passed":3`。导出结果提供文件数和内容摘要。需要查看命令列表时，用 `node scripts/lifecycle.mjs --help`。退出码 1 表示验证失败或待复审，2 表示执行被阻断。
 
-使用 Node.js 24、Python 3.12 和可用的 TypeScript 编译器。下列命令用隔离目录执行两套原生实现，保留各进程的退出码与证据。归档目录不能位于被测项目内。
+## 维护与反馈
 
-~~~sh
-node test/acceptance.mjs
-~~~
+模板 1.1.0 新增命令参数校验、分图收缩时的索引更新和旧版升级保护。运行 `node project-lifecycle/scripts/manage.mjs --help` 可查看当前生成器版本。
 
-可用 PL_PYTHON 选择解释器、PL_TSC 指定编译器、PL_ACCEPTANCE 指定已存在的外部证据目录。网页实测还需本地 Playwright 与 Chromium 或 Edge，PL_BROWSER 可指定浏览器路径。使用 `node test/web.mjs "上一步的证据目录/source web" "新的外部证据目录"`。详见 [验收说明](test/README.md)。
+- [验证与贡献](CONTRIBUTING.md) · [测试范围](test/README.md) · [提交问题](https://github.com/ZDS36/project-lifecycle-skill/issues/new/choose)
+- 更新全局 Skill 后，旧项目不会自动改写。需要迁移时在项目里调用 `$project-lifecycle upgrade`，先核对差异再应用。参见[迁移规则](project-lifecycle/references/bootstrap.md)。
 
 ## 许可证
 
