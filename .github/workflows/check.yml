@@ -1,0 +1,19 @@
+name: Regression checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Provision TypeScript outside the worktree
+        run: npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/ts" typescript@5.9.3
+      - name: Offline fixtures
+        run: PL_TSC="$RUNNER_TEMP/ts/node_modules/typescript/lib/tsc.js" node test/acceptance.mjs

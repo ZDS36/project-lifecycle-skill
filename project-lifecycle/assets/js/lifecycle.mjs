@@ -1,0 +1,115 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import {
+  root,
+  archive,
+  config,
+  checked,
+  fail,
+  gather,
+  fingerprint,
+  unique,
+  save,
+  write,
+  redact,
+  exportTree,
+  hash,
+  json,
+} from './files.mjs'
+import { contract, tap } from './plan.mjs'
+import { batch } from './batch.mjs'
+import { sync, refs, guard, git } from './navigation.mjs'
+
+function runTests(mode, mod, id) {
+  const run = unique(),
+    dir = path.join(archive, 'runs', run),
+    steps = [],
+    env = { ...process.env }
+  if (mode === 'unit' && (!mod || config.tests.filter((t) => t.id === mod).length !== 1))
+    fail('module required')
+  const target = () => (id && mode === 'unit' ? batch('status', [id]).digest : fingerprint(gather()))
+  const digest = target()
+  if (id && mode !== 'unit' && batch('status', [id]).digest !== digest) fail('wrong batch scope')
+  if (mode !== 'unit') guard()
+  const { jobs, signature } = contract(mode, mod)
+  save(path.join(dir, 'plan.json'), { jobs: jobs.map((j) => j[0]), mode, digest, mod, signature })
+  for (const [name, args, expected] of jobs) {
+    const start = Date.now(),
+      tmp = path.join(dir, 'scratch-' + steps.length)
+    fs.mkdirSync(tmp)
+    const r = spawnSync(process.execPath, args, {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: config.timeoutMs,
+      maxBuffer: 8 * 1024 * 1024,
+      env: {
+        ...env,
+        PL_TEMP: tmp,
+        TMP: tmp,
+        TEMP: tmp,
+        TMPDIR: tmp,
+        PL_HOST: '127.0.0.1',
+        PL_PORT: '0',
+        PL_OFFLINE: '1',
+      },
+    })
+    const text = (r.stdout || '') + '\n' + (r.stderr || '') + '\n' + (r.error?.message || '')
+    const good = !r.error && r.status === 0 && (!expected || tap(r.stdout || '', expected))
+    const log = steps.length + '.log'
+    const safe = redact(text)
+    write(path.join(dir, log), safe)
+    steps.push({
+      name,
+      ms: Date.now() - start,
+      exit: r.status,
+      log,
+      logDigest: hash(safe),
+      expected,
+      pass: good,
+      passed: expected && good ? expected : 0,
+    })
+    if (!good) console.error(name, log, redact(text).slice(0, 1600))
+  }
+  const success =
+    steps.length === jobs.length &&
+    steps.every((s) => s.pass) &&
+    target() === digest &&
+    contract(mode, mod).signature === signature
+  const result = {
+    status: success ? 'pass' : 'fail',
+    mode,
+    signature,
+    mod,
+    batch: id,
+    run,
+    digest,
+    steps,
+    node: process.version,
+    platform: process.platform,
+  }
+  save(path.join(dir, 'result.json'), result)
+  return {
+    ...result,
+    steps: steps.map((s) => [s.name, s.ms, s.pass]),
+    passed: steps.reduce((a, s) => a + (s.passed || 0), 0),
+  }
+}
+function main([action, ...args]) {
+  if (['check', 'verify', 'unit'].includes(action))
+    return runTests(action, args[0], args[action === 'unit' ? 1 : 0])
+  if (action === 'sync-map') return sync(args[0] === '--check')
+  if (action === 'refs') return refs(args[0])
+  if (action === 'audit') return guard()
+  if (action === 'check-git') return git()
+  if (action === 'export-clean') return exportTree(...args)
+  return batch(action, args)
+}
+try {
+  const result = main(process.argv.slice(2))
+  console.log(JSON.stringify(result))
+  if (result.status && result.status !== 'pass') process.exitCode = 1
+} catch (e) {
+  console.error(JSON.stringify({ status: 'blocked', reason: redact(e.message) }))
+  process.exitCode = 2
+}

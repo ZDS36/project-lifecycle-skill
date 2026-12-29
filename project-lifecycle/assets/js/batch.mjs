@@ -1,0 +1,323 @@
+import { contract } from './plan.mjs'
+import fs from 'node:fs'
+import path from 'node:path'
+import {
+  root,
+  archive,
+  checked,
+  hash,
+  fail,
+  included,
+  scan,
+  outside,
+  save,
+  gather,
+  unique,
+  snapshot,
+  verifySnapshot,
+  json,
+  fingerprint,
+} from './files.mjs'
+
+const levels = ['L0', 'L1', 'L2', 'L3']
+const minReviews = [0, 0, 2, 3]
+const idOK = (id) => typeof id === 'string' && /^[\da-f-]{36}$/.test(id)
+function dir(id) {
+  if (!idOK(id)) fail('invalid BATCH_ID')
+  return outside(path.join(archive, 'batches', id))
+}
+function state(id) {
+  const d = dir(id)
+  const b = json(checked(d, 'batch.json'))
+  if (b.id !== id || b.project !== hash(root) || !levels.includes(b.level)) fail('wrong batch')
+  if (fs.existsSync(path.join(d, 'final.json'))) {
+    const f = json(checked(d, 'final.json'))
+    if (f.id !== id || f.status !== 'pass' || hash(fs.readFileSync(checked(d, f.report))) !== f.evidence)
+      fail('final record mismatch')
+  }
+  return { d, b }
+}
+function openBatch(id) {
+  const s = state(id)
+  if (fs.existsSync(path.join(s.d, 'final.json'))) fail('batch closed')
+  return s
+}
+function originals(d) {
+  const o = Object.create(null),
+    store = path.join(d, 'original')
+  if (!fs.existsSync(store)) return o
+  outside(store)
+  for (const name of fs.readdirSync(store)) {
+    const v = json(checked(store, name + '/meta.json'))
+    if (hash(v.file) !== name) fail('wrong original')
+    if (v.sha === null && fs.existsSync(path.join(store, name, 'tree'))) fail('missing original digest')
+    if (v.sha !== null) verifySnapshot(path.join(store, name, 'tree'), { [v.file]: v.sha })
+    o[v.file] = v.sha
+  }
+  return o
+}
+function extend(d, paths) {
+  const old = originals(d)
+  for (const p of paths) if (!included(p) || p === '__proto__') fail('outside backup scope')
+  for (const p of new Set(paths)) {
+    if (!included(p) || p === '__proto__') fail('outside backup scope')
+    if (Object.hasOwn(old, p)) continue
+    const store = path.join(d, 'original', hash(p))
+    let sha = null
+    try {
+      sha = hash(fs.readFileSync(checked(root, p)))
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw e
+    }
+    if (sha !== null) snapshot(path.join(store, 'tree'), { [p]: sha })
+    save(path.join(store, 'meta.json'), { file: p, sha })
+  }
+}
+function full(d, level, point) {
+  const files = gather()
+  snapshot(path.join(d, 'before'), files)
+  if (fingerprint(files) !== fingerprint(gather())) fail('unstable source')
+  save(path.join(d, 'full.json'), { files, level, point, time: Date.now() })
+}
+function validate(d, b) {
+  const small = originals(d)
+  if (fs.existsSync(path.join(d, 'full.json'))) {
+    const f = json(checked(d, 'full.json'))
+    verifySnapshot(path.join(d, 'before'), f.files)
+    if (!['L2', 'L3'].includes(f.level) || f.level < b.level) fail('invalid snapshot level')
+    return { files: f.files, level: f.level, point: f.point, small }
+  }
+  if (b.level >= 'L2' || !Object.keys(small).length) fail('backup incomplete')
+  return { files: small, level: b.level, point: 'per-file', small }
+}
+function inventory(base) {
+  if (base.level >= 'L2') return gather()
+  const files = Object.create(null)
+  for (const p of Object.keys(base.files)) {
+    let data
+    try {
+      data = fs.readFileSync(checked(root, p))
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw e
+      files[p] = null
+      continue
+    }
+    scan(data, p)
+    files[p] = hash(data)
+  }
+  return files
+}
+function evidence(run) {
+  if (!idOK(run)) fail('invalid run')
+  const dir = outside(path.join(archive, 'runs', run))
+  const ev = json(checked(dir, 'result.json')),
+    plan = json(checked(dir, 'plan.json'))
+  if (
+    ev.run !== run ||
+    ev.digest !== plan.digest ||
+    ev.mode !== plan.mode ||
+    ev.node !== process.version ||
+    ev.platform !== process.platform ||
+    !plan.jobs.length ||
+    plan.jobs.length !== ev.steps.length
+  )
+    fail('invalid evidence')
+  const { jobs, signature } = contract(ev.mode, ev.mod)
+  if (
+    signature !== ev.signature ||
+    signature !== plan.signature ||
+    JSON.stringify(jobs.map((j) => j[0])) !== JSON.stringify(plan.jobs)
+  )
+    fail('stale verification plan')
+  ev.steps.forEach((s, i) => {
+    if (
+      s.expected !== jobs[i][2] ||
+      s.name !== plan.jobs[i] ||
+      s.exit !== 0 ||
+      s.pass !== true ||
+      (s.expected && s.passed !== s.expected) ||
+      hash(fs.readFileSync(checked(dir, s.log))) !== s.logDigest
+    )
+      fail('invalid step')
+  })
+  return ev
+}
+function finalize(id, run, report) {
+  const { d, b } = openBatch(id),
+    base = validate(d, b),
+    files = inventory(base)
+  const level = fs.existsSync(path.join(d, 'L3.json')) ? 'L3' : base.level
+  const changed = [
+    ...new Set([...Object.keys(files), ...Object.keys(base.files), ...Object.keys(base.small)]),
+  ].filter(
+    (p) => files[p] !== base.files[p] || (Object.hasOwn(base.small, p) && base.small[p] !== files[p]),
+  )
+  const digest = fingerprint(files),
+    n = minReviews[levels.indexOf(level)]
+  const result = { id, level, point: base.point, changed, digest, kind: b.kind, time: Date.now() }
+  const r = json(report)
+  const signals = [
+    'regression',
+    'architecture',
+    'slow-tests',
+    'drift',
+    'budget',
+    'open-issues',
+    'performance',
+  ]
+  result.signals = signals.filter((s) => r.signals?.includes(s))
+  result.risk = r.risk === true || result.signals.some((s) => s === 'regression' || s === 'architecture')
+  result.unknown = r.unknown === true
+  const proof = path.join(d, 'evidence-' + unique() + '.json')
+  const reviewBytes = Buffer.from(JSON.stringify(r))
+  scan(reviewBytes, 'review.json')
+  if (r.escalate === true) fail('escalate first')
+  if (!n) {
+    if (
+      (r.blockers ?? 0) !== 0 ||
+      r.digest !== digest ||
+      r.id !== id ||
+      r.passed !== true ||
+      !r.summary?.trim()
+    )
+      fail('targeted evidence required: ' + digest)
+    if (level === 'L1') {
+      const ev = evidence(run)
+      if (ev.batch !== id || ev.status !== 'pass' || ev.digest !== digest || ev.mode !== 'unit')
+        fail('targeted run required')
+    }
+  } else {
+    const ev = evidence(run)
+    if (
+      ev.batch !== id ||
+      ev.status !== 'pass' ||
+      ev.digest !== digest ||
+      !['check', 'verify'].includes(ev.mode) ||
+      (level === 'L3' && ev.mode !== 'verify')
+    )
+      fail('invalid final evidence')
+    const reviews = r.reviews || []
+    if (r.blockers !== 0 || r.id !== id || r.digest !== digest || r.specialistsPassed !== true)
+      fail('missing clearance')
+    const valid = new Set()
+    for (const a of reviews) {
+      if (
+        typeof a.reviewer !== 'string' ||
+        !a.reviewer?.trim() ||
+        a.reviewer.trim().toLowerCase() === 'main' ||
+        a.digest !== digest ||
+        !a.scope?.trim() ||
+        !a.evidence?.trim() ||
+        a.status !== 'pass'
+      )
+        fail('review incomplete')
+      valid.add(a.reviewer.trim().toLowerCase())
+    }
+    result.reviewers = valid.size
+    const pending = valid.size < n
+    const name = pending ? 'pending-' + unique() : 'after-' + unique()
+    snapshot(path.join(d, name), files)
+    if (fingerprint(gather()) !== digest) fail('candidate changed')
+    Object.assign(result, { tree: name, run, status: pending ? 'pending' : 'pass' })
+    if (pending) {
+      save(proof, r)
+      result.report = path.basename(proof)
+      save(path.join(d, name + '.json'), result)
+      return result
+    }
+  }
+  if (fingerprint(inventory(base)) !== digest) fail('candidate changed')
+  save(proof, r)
+  Object.assign(result, {
+    status: 'pass',
+    run,
+    report: path.basename(proof),
+    evidence: hash(fs.readFileSync(proof)),
+  })
+  save(path.join(d, 'final.json'), result)
+  if (b.kind === 'work' && changed.length) {
+    const cycle = batch('screen', [])
+    if (cycle.last?.through === id) result.screen = cycle.last
+  }
+  return result
+}
+export function screen(rows) {
+  let interval = 5,
+    quiet = 0,
+    pending = [],
+    seen = new Set(),
+    events = []
+  for (const r of rows) {
+    if (seen.has(r.id) || r.status !== 'pass' || r.kind !== 'work' || !r.changed?.length) continue
+    seen.add(r.id)
+    pending.push(r)
+    if (r.risk) interval = 3
+    if (pending.length < interval) continue
+    const counts = new Map()
+    for (const q of pending) for (const f of new Set(q.changed)) counts.set(f, (counts.get(f) || 0) + 1)
+    const hot = [...counts].filter(([, v]) => v >= 3).map(([p]) => p)
+    const risky = pending.some((x) => x.risk),
+      unknown = pending.some((x) => x.unknown)
+    const signals = [...new Set(pending.flatMap((x) => x.signals || []))].sort()
+    quiet = hot.length || risky || unknown || signals.length ? 0 : quiet + 1
+    interval = risky ? 3 : quiet >= 2 ? 10 : 5
+    events.push({
+      through: r.id,
+      interval,
+      signals,
+      hot: hot.sort().slice(0, 3),
+      state: unknown ? 'unknown' : risky || signals.length || hot.length ? 'inspect' : 'quiet',
+    })
+    pending = []
+  }
+  return { interval, remaining: interval - pending.length, last: events.at(-1) || null }
+}
+export function batch(action, [id, ...args]) {
+  if (action === 'before') {
+    const level = id,
+      kind = args.shift()
+    if (!levels.includes(level) || !['work', 'maintenance', 'format'].includes(kind))
+      fail('before LEVEL work|maintenance|format [paths]')
+    if (level < 'L2' && !args.length) fail('paths required')
+    id = unique()
+    const d = dir(id)
+    save(path.join(d, 'batch.json'), { id, level, kind, project: hash(root), time: Date.now() })
+    if (level < 'L2') extend(d, args)
+    else full(d, level, 'start')
+    return { BATCH_ID: id, level }
+  }
+  if (action === 'screen') {
+    const folder = outside(path.join(archive, 'batches')),
+      rows = []
+    if (fs.existsSync(folder))
+      for (const name of fs.readdirSync(folder)) {
+        const f = path.join(folder, name, 'final.json')
+        if (fs.existsSync(f) && json(checked(dir(name), 'batch.json')).project === hash(root))
+          rows.push(json(checked(state(name).d, 'final.json')))
+      }
+    return screen(rows.sort((a, b) => a.time - b.time))
+  }
+  if (action === 'after') return finalize(id, ...args)
+  const { d, b } = state(id)
+  if (action === 'extend') {
+    openBatch(id)
+    extend(d, args)
+  }
+  if (action === 'escalate') {
+    openBatch(id)
+    if (!['L2', 'L3'].includes(args[0])) fail('expected L2 or L3')
+    const start = validate(d, b)
+    if (start.level < 'L2') full(d, args[0], 'upgrade')
+    if (args[0] === 'L3' && !fs.existsSync(path.join(d, 'L3.json'))) save(path.join(d, 'L3.json'), { id })
+  }
+  if (!['status', 'extend', 'escalate'].includes(action)) fail('unknown command')
+  const base = validate(d, b)
+  return {
+    id,
+    level: fs.existsSync(path.join(d, 'L3.json')) ? 'L3' : base.level,
+    point: base.point,
+    files: Object.keys(base.small),
+    digest: fingerprint(inventory(base)),
+    closed: fs.existsSync(path.join(d, 'final.json')),
+  }
+}

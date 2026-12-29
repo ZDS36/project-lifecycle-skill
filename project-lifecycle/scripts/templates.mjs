@@ -1,0 +1,290 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+const assets = fileURLToPath(new URL('../assets/', import.meta.url))
+export const VERSION = '1.0.0'
+const ignored = [
+  '.env*',
+  '.npmrc',
+  '.ssh',
+  '.venv',
+  'node_modules',
+  '__pycache__',
+  '*.pyc',
+  '*.log',
+  '*.db',
+  '*.sqlite*',
+  '*.bak',
+  '*.key',
+  '*.pem',
+  '*.pfx',
+  'logs',
+  'runtime',
+  'backups',
+  '_archives',
+  'coverage',
+  'dist',
+  'build',
+  '.cache',
+  'tmp',
+  'credentials*',
+  'secrets*',
+  'accounts.json',
+  'sessions.json',
+  'cookies.json',
+  '*.zip',
+  '.DS_Store',
+  '*.tsbuildinfo',
+]
+function doc(s) {
+  return s.trim() + '\n'
+}
+function jsTest(body) {
+  return "import test from 'node:test'\nimport assert from 'node:assert/strict'\n" + doc(body)
+}
+function pyTest(body) {
+  return 'import unittest\n' + doc(body)
+}
+export function templates(stack, name) {
+  if (!['node', 'js', 'ts', 'python', 'web'].includes(stack))
+    throw Error('expected node | js | ts | python | web')
+  const py = stack === 'python',
+    ts = stack === 'ts',
+    web = stack === 'web'
+  const ext = py ? 'py' : 'mjs',
+    cmd = py ? 'python -B scripts/lifecycle.py' : 'node scripts/lifecycle.mjs'
+  const demo = 'src/demo.' + (ts ? 'ts' : ext)
+  const test = py ? 'test/test_demo.py' : 'test/demo.test.mjs'
+  const guard = py ? 'test/test_repo_guard.py' : 'test/repo-guard.test.mjs'
+  const integration = py ? 'test/journey.py' : 'test/journey.mjs'
+  const files = {}
+  const add = (p, s) => {
+    files[p] = doc(s)
+  }
+  const folder = path.join(assets, py ? 'python' : 'js')
+  for (const file of fs.readdirSync(folder))
+    if (file.endsWith('.' + ext))
+      files['scripts/' + file] = fs.readFileSync(path.join(folder, file), 'utf8')
+  add(
+    'AGENTS.md',
+    `
+# 当前基线
+${name} · ${stack} · 工程模板 ${VERSION}。交接记录仅在用户明确要求时生成。
+# 授权与安全
+离线验证。只用虚构数据、独立临时目录和随机回环端口。禁止真实账号、生产服务、密钥外发及批量删除。未经授权不得发布。
+# 按影响验收
+改前按 [README](README.md#离线验收) 建批备份。L0 文案自查，L1 局部改动主 Agent 定向验收。跨模块行为和重大重构 L2 至少 2 位独立只读子 Agent。
+权限、隔离、关键并发与状态转换、恢复、不可逆迁移或正式发布 L3 至少 3 位。按最高风险升级，先补拍快照。审查不足只能待复审。
+# 按需查阅
+先查 [地图](docs/MAP.md)，再按主题查 [契约](docs/CONTRACTS.md) 与测试。通常分段约 200 行，无关目录、历史和长日志默认跳过，证据不足可扩大范围。
+日常使用本地脚本，勿主动加载全局技能。按批次筛查，任务外改进只给建议。
+`,
+  )
+  add(
+    'docs/CONTRACTS.md',
+    `
+# 模块契约
+按主题原地维护职责、稳定接口、数据归属、并发约束、失败语义及验证路径。验收命令见 [README](README.md#离线验收)。
+## 示例
+greet 接收名称并返回问候语。改动返回格式需要复核调用方和展示断言。
+## 维护与审查
+修改规则先核对旧规则、新规则和影响。优先纯函数与依赖注入，缺陷先复现。按模块组织测试，禁止截取源码后动态执行。源码 600 行、逻辑行 400 字符为建议，偏离需给依据。
+L2 分查需求回归和异常边界，L3 加查交付可信度。至少一人主动找反例，首轮不共享结论。按最终版本核对证据，不能用不同版本的局部结果拼接通过。
+周期仅对有效工作批次计数，正常 5、连续两次稳定 10、风险 3。低风险自动优化须与当前目标直接相关且能验证行为不变。
+`,
+  )
+  add(
+    'docs/HISTORY.md',
+    '# 演进记录\n\n| 版本 | 变化 |\n| --- | --- |\n| ' + VERSION + ' | 初始化工程设施 |',
+  )
+  add(
+    'docs/MAP.md',
+    '# 项目导航\n\n先按主题定位。涉及共享状态时反查消费者与动态事件。\n\n<!-- lifecycle:map -->\n- 示例 → ' +
+      demo +
+      ':1 #greet → ' +
+      test +
+      '\n<!-- /lifecycle:map -->',
+  )
+  add(
+    'README.md',
+    `
+# ${name}
+
+${stack} 工程。示例不连接外部服务。配置格式见 config.example.json，本机值不要写入源码。
+环境为 ${py ? 'Python 3.10+' : 'Node.js 22.18+，示例使用原生 ESM'}${ts ? '，TypeScript 编译器预装于 node_modules 或由 PL_TSC 指定 tsc.js' : ''}。
+启动示例 ${web ? 'node scripts/preview.mjs（随机回环地址，按 Ctrl+C 停止）' : py ? 'python -B -c "from src.demo import greet; print(greet(\'Ada\'))"' : 'node --input-type=module -e "import {greet} from \'./' + demo + "';console.log(greet('Ada'))\""}。
+
+## 离线验收
+以下从项目根目录执行，脚本不安装依赖。测试只依赖本地环境。全量验证已含基础检查，勿串行重复运行。
+~~~sh
+${cmd} unit demo
+${cmd} check
+${cmd} verify
+${cmd} audit
+${cmd} sync-map --check
+${cmd} sync-map
+${cmd} refs greet
+${cmd} screen
+~~~
+变更前选一种备份。L0/L1 首次写入每个文件前保存原件，新增路径也登记。L2/L3 直接全量。归档默认位于 ../_archives/项目名，可设置 PROJECT_ARCHIVE_ROOT。每次运行使用独立目录，保留证据。
+~~~sh
+${cmd} before L1 work ${demo}
+${cmd} extend BATCH_ID ${test}
+${cmd} unit demo BATCH_ID
+${cmd} escalate BATCH_ID L3
+${cmd} before L3 work
+${cmd} status BATCH_ID
+${cmd} verify BATCH_ID
+${cmd} after BATCH_ID RUN_ID REVIEW_JSON
+${cmd} export-clean ../clean-source
+${cmd} export-clean ../runtime-package release
+${cmd} check-git
+~~~
+将 BATCH_ID 和 RUN_ID 换为本次输出。批次类别 work、format、maintenance。L0 的 RUN_ID 用短横线。
+REVIEW_JSON 为项目外的人工或独立审查记录路径。按 status 返回的 id、digest 填入同名字段，L0/L1 加 passed 布尔值和 summary 字符串。
+L2/L3 加 blockers 数量、specialistsPassed 布尔值和 reviews 数组。每项为 reviewer、scope、digest、evidence 和 status，状态 pass 表示该人已通过。脚本只核验结构与摘要，真实身份与证据由主审核实。不能伪造审查。
+可选的 signals 数组记录有证据的 regression、architecture、slow-tests、drift、budget、open-issues、performance。用 unknown 标明趋势数据不全。当前任务范围外的建议留给显式维护。脚本只在有效工作批次到期时返回新筛查结果。
+每个测试入口登记唯一 id、文件与预期断言用例数 count。模块测试的额外依赖在 inputs 登记；运行器还会绑定地图关联文件、测试文件和脚本。动态依赖不明时扩大验证范围，不能只看单测的摘要。
+当 status 为 pending 时只能本地补验。任何失败或受阻都不能宣称全通过。门槛和用例数按 scripts/manifest.json 维护，新增测试要同步登记。
+## 未来上传 GitHub
+1. 确认许可、脱敏清单、CI 和所有必要审查。
+2. 导出全新源码目录，复验并人工检查内容。
+3. 获授权后在纯净目录建仓、核对跟踪范围，提交并推送指定仓库。
+`,
+  )
+  add('LICENSE', 'Private project. No public license has been selected. Confirm terms before distribution.')
+  add('config.example.json', '{"host":"127.0.0.1","port":0,"mode":"offline"}')
+  add('.gitignore', ignored.join('\n'))
+  add(
+    '.github/workflows/ci.yml',
+    `name: local-check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-${py ? 'python' : 'node'}@v4
+        with:
+          ${py ? 'python' : 'node'}-version: '${py ? '3.12' : '24'}'
+${ts ? '      - run: echo "PL_TSC=$(npm root -g)/typescript/lib/tsc.js" >> "$GITHUB_ENV"\n' : ''}      - run: ${cmd} check`,
+  )
+  add(
+    demo,
+    py
+      ? 'def greet(name):\n    return "Hello, " + name'
+      : 'export function greet(name' + (ts ? ': string' : '') + '){ return "Hello, " + name }',
+  )
+  if (ts)
+    add(
+      'tsconfig.json',
+      '{"compilerOptions":{"strict":true,"target":"ES2022","module":"ESNext","noEmit":true,"skipLibCheck":true,"types":[]},"include":["src/**/*.ts"]}',
+    )
+  if (web)
+    add(
+      'scripts/preview.mjs',
+      `import http from 'node:http'
+import fs from 'node:fs'
+const server=http.createServer((req,res)=>{
+  if(!['/','/src/demo.mjs'].includes(req.url)){res.writeHead(404);res.end();return}
+  res.setHeader('Content-Type',req.url==='/'?'text/html':'text/javascript')
+  res.end(fs.readFileSync(new URL('..'+(req.url==='/'?'/index.html':req.url),import.meta.url)))
+})
+server.listen(0,'127.0.0.1',()=>console.log('http://127.0.0.1'+':'+server.address().port))`,
+    )
+  if (web)
+    add(
+      'index.html',
+      '<!doctype html><html lang="en"><meta charset="utf-8"><title>Local demo</title><button>Greet</button><output></output><script type="module">import {greet} from "./src/demo.mjs";document.querySelector("button").onclick=()=>document.querySelector("output").textContent=greet("Ada")</script></html>',
+    )
+  if (py) {
+    add('test/__init__.py', '# Isolate local tests.')
+    add('src/__init__.py', '# Local sources.')
+    add(
+      test,
+      pyTest(
+        'from src.demo import greet\nclass Demo(unittest.TestCase):\n    def test_name(self):\n        self.assertEqual(greet("Ada"),"Hello, Ada")',
+      ),
+    )
+    add(
+      guard,
+      pyTest(
+        'import sys\nsys.path.insert(0,"scripts")\nfrom navigation import guard\nclass Guard(unittest.TestCase):\n    def test_contract(self):\n        self.assertGreater(guard()["entries"],0)',
+      ),
+    )
+    add(
+      integration,
+      pyTest(
+        'import os\nfrom pathlib import Path\nfrom src.demo import greet\nclass Journey(unittest.TestCase):\n    def test_roundtrip(self):\n        f=Path(os.environ["PL_TEMP"])/"example.txt"\n        f.write_text(greet("Ada"))\n        self.assertEqual(f.read_text(),"Hello, Ada")',
+      ),
+    )
+  } else {
+    const imp = "import {greet} from '../" + demo + "'\n"
+    add(test, jsTest(imp + "test('name',()=>assert.equal(greet('Ada'),'Hello, Ada'))"))
+    add(
+      guard,
+      jsTest(
+        "import {guard} from '../scripts/navigation.mjs'\ntest('guard',()=>assert.ok(guard().entries>0))",
+      ),
+    )
+    add(
+      integration,
+      jsTest(
+        imp +
+          "import fs from 'node:fs'\nimport path from 'node:path'\ntest('round trip',()=>{\n  const f=path.join(process.env.PL_TEMP,'example.txt')\n  fs.writeFileSync(f,greet('Ada'))\n  assert.equal(fs.readFileSync(f,'utf8'),'Hello, Ada')\n})",
+      ),
+    )
+  }
+  const release = [
+    'src',
+    'LICENSE',
+    'config.example.json',
+    'package.json',
+    'package-lock.json',
+    'pyproject.toml',
+    'requirements.txt',
+    ...(web ? ['index.html'] : []),
+  ]
+  const config = {
+    version: VERSION,
+    stack,
+    source: [
+      'package.json',
+      'package-lock.json',
+      'pyproject.toml',
+      'requirements.txt',
+      'pnpm-lock.yaml',
+      'yarn.lock',
+      'uv.lock',
+      'src',
+      'scripts',
+      'test',
+      'docs',
+      '.github',
+      '.gitignore',
+      'AGENTS.md',
+      'README.md',
+      'LICENSE',
+      'config.example.json',
+      ...(ts ? ['tsconfig.json'] : []),
+      ...(web ? ['index.html'] : []),
+    ],
+    required: [...Object.keys(files), 'scripts/manifest.json'],
+    release,
+    releaseRequired: [demo, 'LICENSE', 'config.example.json', ...(web ? ['index.html'] : [])],
+    exclude: ignored,
+    domains: ['registry.npmjs.org'],
+    timeoutMs: 30000,
+    anchors: ['离线', '禁止', 'L2', 'L3', 'docs/MAP.md'],
+    map: [{ file: demo, symbol: 'greet', test, topic: '示例' }],
+    tests: [
+      { id: 'demo', file: test, count: 1 },
+      { id: 'guard', file: guard, count: 1 },
+    ],
+    special: [{ id: 'roundtrip', file: integration, count: 1 }],
+  }
+  add('scripts/manifest.json', JSON.stringify(config, null, 2))
+  return files
+}
