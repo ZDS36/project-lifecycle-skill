@@ -2,9 +2,13 @@
 
 [简体中文](README.md) · **English**　[![CI](https://github.com/ZDS36/project-lifecycle-skill/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/ZDS36/project-lifecycle-skill/actions/workflows/check.yml) · [Apache-2.0](LICENSE)
 
-A Codex skill for setting up a project, navigating unfamiliar code and deciding how much verification a change needs. A copy edit can stay with one agent. A one-line change to account isolation requires independent review.
+**Just type `$project-lifecycle` and describe your goal.** Codex selects a workflow using your request and the project context. Version 1.2.0 keeps all six original commands.
 
-Start with **`audit`** on an existing codebase or **`init`** in an empty directory. The global skill uses explicit invocation. Once a project has its own map, rules and test runner, routine work can use those directly.
+~~~text
+$project-lifecycle Find the gaps in this project's tests. Give me recommendations only.
+~~~
+
+The global skill only loads when selected explicitly. Project rules, maps and test runners remain available independently.
 
 ## Install
 
@@ -41,20 +45,45 @@ cp -R project-lifecycle/. "$HOME/.agents/skills/project-lifecycle/"
 
 Open a new Codex session in your **target project**. Select Project Lifecycle or paste a prompt below. The skill instructions and generated project guides are in Chinese. You can ask Codex for explanations in English.
 
-## Choose a mode
+## Say what you need
 
-| Situation | Prompt to send to Codex |
+| Example prompt | Workflow |
 | --- | --- |
-| Empty directory | `$project-lifecycle init Create a Python skeleton with offline tests. Skip business logic and Git writes.` |
-| Unfamiliar repository | `$project-lifecycle audit Find the test entry points and report verification gaps. Keep the audit read-only.` |
-| Existing project | `$project-lifecycle adopt Back up the project and try integration in an isolated copy. Preserve the existing CI and tests.` |
-| Bug fix | `$project-lifecycle develop Reproduce the dropped CSV row, add a failing test and verify the fix.` |
-| New template version | `$project-lifecycle upgrade Show the migration diff and preserve customized files.` |
-| Repeated regressions | `$project-lifecycle evolve Review the export module. Keep changes local and prove behavior stays the same.` |
+| `$project-lifecycle Set up a Python project in this empty folder. Start with offline tests.` | Initialize |
+| `$project-lifecycle Integrate these conventions into our existing repo and keep our CI.` | Adopt |
+| `$project-lifecycle Fix the missing final row in CSV exports. Add a regression test.` | Develop |
+| `$project-lifecycle Identify the top release risks. Do not edit files.` | Read-only audit |
+| `$project-lifecycle Preview changes from the latest local project template. Don't apply them.` | Preview an upgrade |
+| `$project-lifecycle Consolidate duplicate validation logic and prove behavior stays the same.` | Focused maintenance |
+
+**Just the name?** Send `$project-lifecycle` alone for read-only guidance. An empty folder, an existing codebase and a managed project get different next steps. The skill can compare local template versions without contacting a server. Missing context or an ambiguous target calls for clarification. No files are created by this guidance step.
+
+Upgrading a dependency is development. Migrating a managed template is an upgrade. Requests for advice stay read-only. A request to check and improve a project can start scoped maintenance.
+
+When context resolves the goal, Codex proceeds directly. If “upgrade the framework” is ambiguous, a managed Vue project might get two choices.
+
+1. Preview the project template changes without writing files.
+2. Upgrade Vue and fix compatibility issues, which changes files.
+
+Reply with a number. Prior read-only limits still apply. In unattended runs or when asked to skip questions, Codex finishes clear, independent tasks and lists unresolved choices without applying them.
+
+<details>
+<summary>Original commands remain available</summary>
+
+- `$project-lifecycle init` for a new project
+- `$project-lifecycle adopt` to onboard an existing project
+- `$project-lifecycle develop` for a feature or fix
+- `$project-lifecycle audit` for a strictly read-only review
+- `$project-lifecycle upgrade` for managed templates
+- `$project-lifecycle evolve` for maintenance
+
+Append your task to the command. Explicit modes respect preview and read-only limits. A conflicting instruction does not grant permission to make changes.
+
+</details>
 
 ## Try it from the terminal
 
-From this repository root, choose unused destination paths. The first command previews the plan. Only the second applies it.
+Natural-language routing happens in Codex. The terminal commands keep their original arguments. From this repository root, choose unused destination paths. The first command previews the plan. Only the second applies it.
 
 ~~~sh
 node project-lifecycle/scripts/manage.mjs init ../sample node
@@ -82,7 +111,7 @@ Choose `node`, `js`, `ts`, `python` or `web`. Generated projects run independent
 - Maintenance runs on completed work batches, usually every five, every three with risk signals or every ten after two quiet cycles. There is no background timer.
 - Snapshots default to `../_archives/<project>`. Set `PROJECT_ARCHIVE_ROOT` to override. Use trusted projects, isolated data and a reviewed test environment. Inspect exports for sensitive content before sharing.
 
-Updating the global skill leaves existing projects unchanged. Check the generator version with `node project-lifecycle/scripts/manage.mjs --help`. Use `$project-lifecycle upgrade` inside the target project to preview a migration. Resolve conflicts in an isolated copy and verify before applying changes.
+Updating the global skill leaves existing projects unchanged. Check the generator version with `node project-lifecycle/scripts/manage.mjs --help`. In the target project, send `$project-lifecycle upgrade Preview the migration only. Do not apply it.` Resolve conflicts in an isolated copy and verify before applying changes.
 
 [Contribute and test](CONTRIBUTING.md) · [Report an issue](https://github.com/ZDS36/project-lifecycle-skill/issues/new/choose)
 

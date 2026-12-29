@@ -14,4 +14,15 @@
 | 周期 | 两端输入一致时输出一致。去重、跳过自维护、未知不延长、风险缩短、稳定延长 |
 | 静态页面 | 仅在本机回环打开，两个视口真实点击，检查文案及横向溢出，关闭后证明仍在 |
 
+## 自然语言意图识别
+
+[场景集](intents.json) 包括中英文近义句、原有六个命令、否定、引用、无参数、目标不清、选项回复、无人值守、只读和迁移冲突。每条按主模式、授权范围、首要参考文件三项严格比较。单独调用只引导，不算第七个工作模式。
+
+1. 运行 `node test/intents.mjs check` 检查场景结构和覆盖，并用内存中的合成正反例检查评分器。CI 只执行这一步及离线工程测试，不调用模型。
+2. 在同一版本的仓库运行 `node test/intents.mjs prompt`，将输出原样发到已安装匹配版本 Skill 的 Codex 新会话。用独立目录，避免把答案或仓库内容带入会话。此步骤会使用模型额度。
+3. 将回复的纯 JSON 保存到仓库外，运行 `node test/intents.mjs score <文件路径>`。也能将纯 JSON 通过标准输入送给 `node test/intents.mjs score -`，避免生成临时答案文件。版本、数量、编号和任一判断不匹配都应失败。保留原始请求、会话响应和评分，记录失配；不得用合成答案代替实测。
+4. 批量判断无法证明实际执行。另开独立会话，用新说法检查是否选对流程。在空目录和合成项目中分别验证无参数引导、只读检查、预览与明确实施的副作用。对照同一个模糊请求的交互与无人值守版本，检查前者给出具体选项、标明写入影响，后者不提问且暂缓有歧义的操作。通过文件清单和摘要确认预览未写入。不要在真实工程演练写入。
+
+The offline `check` validates fixtures only. Send the output of `prompt` to a fresh Codex session with the matching skill installed. Save only the JSON response outside the repository and use `score` with that file. Keep the original transcript. A score alone cannot prove a live model run or safe execution.
+
 独立验收按 [审查说明](../project-lifecycle/references/acceptance.md) 另做，不能以本表或单测冒充。客户端的发现、隐式触发和正文加载分开观察。安装前后使用相同版本和输入的全新会话，区分无关问题、普通工程任务、显式调用。无法观测的指标保留未知状态，不能从命令次数推断 Token 节省比例。

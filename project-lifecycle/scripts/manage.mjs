@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
-import { templates, VERSION } from './templates.mjs'
+import { templates, VERSION, validLock, validProjectName } from './templates.mjs'
 const hash = (b) => createHash('sha256').update(b).digest('hex')
 const read = (f) => fs.readFileSync(f, 'utf8')
 const stop = (reason) => {
@@ -14,11 +14,23 @@ const stat = (f) => {
     if (e.code !== 'ENOENT') throw e
   }
 }
-function plain(f) {
+// Validate parents first, including on Windows where a file parent can look like ENOENT.
+function plain(f, directory = false) {
+  const parts = []
   for (let p = f; ; p = path.dirname(p)) {
+    parts.push(p)
+    if (path.dirname(p) === p) break
+  }
+  for (const p of parts.reverse()) {
     const entry = stat(p)
-    if (entry?.isSymbolicLink() || (entry?.isFile() && entry.nlink !== 1)) stop('linked path')
-    if (path.dirname(p) === p) return
+    if (!entry) return
+    if (entry.isSymbolicLink() || (entry.isFile() && entry.nlink !== 1)) stop('linked path')
+    if (p !== f || directory) {
+      if (!entry.isDirectory()) stop('expected directory')
+    } else {
+      if (!entry.isFile()) stop('expected regular file')
+      return entry
+    }
   }
 }
 function put(f, data, expected = null) {
@@ -33,6 +45,15 @@ function detect(root) {
   if (names.includes('package.json')) return 'node'
   if (names.some((p) => /\.py$|^pyproject\.toml$/.test(p))) return 'python'
   if (names.includes('index.html')) return 'web'
+  const src = path.join(root, 'src')
+  if (stat(src)?.isDirectory()) {
+    const entries = fs
+      .readdirSync(src, { withFileTypes: true })
+      .filter((e) => e.isFile())
+      .map((e) => e.name)
+    if (entries.some((p) => p.endsWith('.py')) && !entries.some((p) => /\.[cm]?[jt]sx?$/i.test(p)))
+      return 'python'
+  }
   return 'js'
 }
 function plan([action, target, stack, ...options]) {
@@ -55,16 +76,16 @@ function plan([action, target, stack, ...options]) {
     stop('unexpected argument; use --help (preview is the default)')
   if (!['init', 'adopt', 'upgrade', 'audit'].includes(action) || !target?.trim())
     stop('init|adopt|audit|upgrade TARGET [node|js|ts|python|web|auto] [--apply]')
-  const root = path.resolve(target),
-    exists = stat(root)
-  plain(root)
+  const root = path.resolve(target)
+  plain(root, true)
+  const exists = stat(root)
   if (!exists && action !== 'init') stop('missing project')
-  if (exists && !exists.isDirectory()) stop('not a directory')
   const meta = path.join(root, 'scripts/lifecycle.lock.json')
-  plain(meta)
-  const previous = stat(meta) ? read(meta) : null
+  const info = plain(meta)
+  if (info && info.size > 256 * 1024) stop('unsafe ownership record')
+  const previous = info ? read(meta) : null
   const saved = previous ? JSON.parse(previous) : null
-  if (saved && (saved.format !== 1 || !saved.base || !saved.version)) stop('unknown ownership record')
+  if (previous !== null && !validLock(saved)) stop('unknown ownership record')
   if (
     saved &&
     action === 'upgrade' &&
@@ -81,7 +102,7 @@ function plan([action, target, stack, ...options]) {
   if (saved && saved.version !== VERSION && action !== 'upgrade' && action !== 'audit')
     stop('use upgrade explicitly')
   const name = saved?.name || path.basename(root)
-  if (typeof name !== 'string' || !/^[\p{L}\p{N} _.-]{1,90}$/u.test(name)) stop('invalid project name')
+  if (!validProjectName(name)) stop('invalid project name')
   const files = templates(type, name)
   const base = { ...saved?.base },
     changes = [],
@@ -89,8 +110,7 @@ function plan([action, target, stack, ...options]) {
     custom = []
   for (const [p, value] of Object.entries(files)) {
     const f = path.join(root, p)
-    plain(f)
-    const old = stat(f) ? hash(fs.readFileSync(f)) : null
+    const old = plain(f) ? hash(fs.readFileSync(f)) : null
     // The first history row belongs to the project, not to later template versions.
     if (p === 'docs/HISTORY.md' && old && saved && base[p]) continue
     if (old === hash(value)) {
@@ -106,7 +126,7 @@ function plan([action, target, stack, ...options]) {
   }
   for (const p of Object.keys(base)) if (!Object.hasOwn(files, p)) conflicts.push(p)
   const critical = conflicts.some((p) =>
-    /^(AGENTS\.md|scripts\/|\.github\/|\.gitignore|docs\/CONTRACTS\.md)/.test(p),
+    /^(LICENSE$|AGENTS\.md|scripts\/|\.github\/|\.gitignore|docs\/CONTRACTS\.md)/.test(p),
   )
   const result = {
     mode: action,
@@ -124,7 +144,7 @@ function plan([action, target, stack, ...options]) {
     root,
     process.env.PROJECT_ARCHIVE_ROOT || '../_archives/' + path.basename(root),
   )
-  plain(archive)
+  plain(archive, true)
   const rel = path.relative(root, archive)
   if (!rel || (!path.isAbsolute(rel) && rel.split(path.sep)[0] !== '..')) stop('archive must be external')
   const d = path.join(archive, 'migration', randomUUID())

@@ -2,7 +2,42 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 const assets = fileURLToPath(new URL('../assets/', import.meta.url))
-export const VERSION = '1.1.0'
+export const VERSION = '1.2.0'
+const stacks = ['node', 'js', 'ts', 'python', 'web']
+function validSegment(part) {
+  return part.length > 0 && part.length <= 255 &&
+    !/[. ]$|[<>:"\\|?*\x00-\x1f]/.test(part) &&
+    !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/i.test(part)
+}
+export function validProjectName(name) {
+  return typeof name === 'string' && /^[\p{L}\p{N} _.-]{1,90}$/u.test(name) && validSegment(name)
+}
+// Both read-only guidance and migration must reject the same malformed lock.
+export function validLock(lock) {
+  if (!lock || lock.format !== 1 || !stacks.includes(lock.stack) || !validProjectName(lock.name))
+    return false
+  if (
+    typeof lock.version !== 'string' ||
+    !/^(?:0|[1-9]\d{0,7})(?:\.(?:0|[1-9]\d{0,7})){2}$/.test(lock.version)
+  )
+    return false
+  const base = lock.base
+  if (
+    !base ||
+    typeof base !== 'object' ||
+    Array.isArray(base) ||
+    !Object.hasOwn(base, 'scripts/manifest.json') ||
+    !Object.hasOwn(base, 'AGENTS.md') ||
+    !Object.hasOwn(base, lock.stack === 'python' ? 'scripts/lifecycle.py' : 'scripts/lifecycle.mjs')
+  )
+    return false
+  return Object.entries(base).every(
+    ([key, hash]) =>
+      key.split('/').every(validSegment) &&
+      typeof hash === 'string' &&
+      /^[a-f0-9]{64}$/.test(hash),
+  )
+}
 const ignored = [
   '.env*',
   '.npmrc',
@@ -46,8 +81,7 @@ function pyTest(body) {
   return 'import unittest\n' + doc(body)
 }
 export function templates(stack, name) {
-  if (!['node', 'js', 'ts', 'python', 'web'].includes(stack))
-    throw Error('expected node | js | ts | python | web')
+  if (!stacks.includes(stack)) throw Error('expected node | js | ts | python | web')
   const py = stack === 'python',
     ts = stack === 'ts',
     web = stack === 'web'

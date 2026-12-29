@@ -29,6 +29,8 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Check skill metadata and documentation
         run: node test/repository.mjs
+      - name: Validate intent fixtures without calling a model
+        run: node test/intents.mjs check
       - name: Provision TypeScript outside the worktree
         shell: pwsh
         run: npm install --ignore-scripts --no-audit --no-fund --prefix "$env:RUNNER_TEMP/ts" typescript@5.9.3

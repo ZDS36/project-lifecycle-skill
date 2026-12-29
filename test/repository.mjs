@@ -11,13 +11,25 @@ const entry = read(skill + '/SKILL.md')
 const policy = read(skill + '/agents/openai.yaml')
 assert.match(entry, /^---\r?\nname: project-lifecycle\r?\ndescription: .+\r?\n---/)
 assert.match(policy, /^policy:\s*\n  allow_implicit_invocation: false\s*$/m)
-assert.ok(policy.includes('$project-lifecycle audit'))
+assert.match(policy, /^  default_prompt: "\$project-lifecycle"\r?$/m)
+assert.ok(entry.includes('# Project Lifecycle ' + VERSION))
+assert.ok(read(skill + '/scripts/context.mjs').length > 0)
 const modes = ['init', 'adopt', 'develop', 'audit', 'upgrade', 'evolve']
 const guides = ['README.md', 'README.en.md']
 for (const mode of modes) {
   assert.ok(entry.includes('| ' + mode + ' |'), 'missing route ' + mode)
   for (const doc of guides)
     assert.ok(read(doc).includes('$project-lifecycle ' + mode), doc + ' lacks ' + mode)
+}
+for (const doc of guides) {
+  const natural = read(doc)
+    .split('\n')
+    .filter(
+      (line) =>
+        line.includes('$project-lifecycle ') &&
+        !modes.some((m) => line.includes('$project-lifecycle ' + m)),
+    )
+  assert.ok(natural.length >= 6, doc + ' lacks natural-language examples')
 }
 const refs = skill + '/references'
 let links = 0

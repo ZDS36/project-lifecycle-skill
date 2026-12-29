@@ -1,6 +1,6 @@
 interface:
   display_name: "Project Lifecycle · 工程生命周期"
-  short_description: "按需初始化、接管和升级项目，按风险验收并维护工程导航与真实验证路径"
-  default_prompt: "请使用 $project-lifecycle audit 对当前项目做只读体检。"
+  short_description: "直接说出目标，按需创建或接管工程、开发、体检、迁移和优化"
+  default_prompt: "$project-lifecycle"
 policy:
   allow_implicit_invocation: false

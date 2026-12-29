@@ -16,12 +16,13 @@ Report a minimal reproduction, the environment and the expected and observed res
 
 ## 本地验证 · Local checks
 
-从本仓库根目录运行。推荐 Node.js 24 和 Python 3.12，Windows CI 还会检查 Node.js 22.18.0 和 Python 3.10。第一条命令只依赖 Node.js。第二条需要 Python 和 TypeScript 编译器。
+从本仓库根目录运行。推荐 Node.js 24 和 Python 3.12，Windows CI 还会检查 Node.js 22.18.0 和 Python 3.10。前两条命令只依赖 Node.js。第三条需要 Python 和 TypeScript 编译器。意图识别的[真实会话测试](test/README.md)按需单独运行。
 
-Run from the repository root. The first command only needs Node. The second needs Python and a TypeScript compiler. CI provisions TypeScript 5.9.3 outside the working tree before the offline runs.
+Run from the repository root. The first two commands only need Node. The third needs Python and a TypeScript compiler. See the [live routing test](test/README.md) for an optional model evaluation. CI provisions TypeScript 5.9.3 outside the working tree before the offline runs.
 
 ~~~sh
 node test/repository.mjs
+node test/intents.mjs check
 node test/acceptance.mjs
 ~~~
 

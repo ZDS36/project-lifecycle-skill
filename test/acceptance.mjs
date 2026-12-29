@@ -12,6 +12,7 @@ console.log('evidence', tmp)
 const node = process.execPath,
   python = process.env.PL_PYTHON || 'python'
 const gen = path.join(root, 'project-lifecycle/scripts/manage.mjs')
+const context = path.join(root, 'project-lifecycle/scripts/context.mjs')
 const sha = (file) => createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 const put = (file, body) => fs.writeFileSync(file, typeof body === 'string' ? body : JSON.stringify(body))
 const parse = (file) => JSON.parse(fs.readFileSync(file, 'utf8'))
@@ -69,23 +70,88 @@ for (const args of [['node', '--dry-run', '--apply'], ['node', '--apply', '--app
 }
 const currentVersion = call(node, [gen, '--help']).version
 assert.match(currentVersion, /^\d+\.\d+\.\d+$/)
+const inspect = (d, code = 0) => call(node, [context, d], code)
+const stateDir = path.join(tmp, 'context')
+assert.equal(inspect(stateDir, 2).state, 'unknown')
+assert.equal(inspect('relative', 2).state, 'unknown')
+assert.ok(!fs.existsSync(stateDir))
+fs.mkdirSync(stateDir)
+assert.deepEqual(inspect(stateDir), { localVersion: currentVersion, state: 'empty' })
+assert.deepEqual(fs.readdirSync(stateDir), [])
+put(path.join(stateDir, 'demo.py'), 'raise RuntimeError()')
+assert.deepEqual(inspect(stateDir), { localVersion: currentVersion, state: 'unmanaged' })
+fs.mkdirSync(path.join(stateDir, 'scripts'))
+const broken = path.join(stateDir, 'scripts/lifecycle.lock.json')
+for (const body of ['{', 'x'.repeat(262145), { format: 1, version: 'invalid', stack: 'node', base: {} }]) {
+  put(broken, body)
+  const original = sha(broken)
+  assert.deepEqual(inspect(stateDir, 2), { localVersion: currentVersion, state: 'unknown' })
+  assert.equal(sha(broken), original)
+}
 const future = init('node', 'future')
 const lockFile = path.join(future, 'scripts/lifecycle.lock.json')
 const live = parse(lockFile)
 assert.equal(live.version, currentVersion)
+for (const invalid of [
+  { note: 'x'.repeat(262145) },
+  { name: 'file/x' },
+  { name: 'invalid:name' },
+  { name: '   ' },
+  { base: { 'scripts/manifest.json': 'f'.repeat(64) } },
+  ...['docs/NUL.txt', 'docs/A*', 'docs/|'].map((key) => ({
+    base: { ...live.base, [key]: 'f'.repeat(64) },
+  })),
+  { version: '1.02.0' },
+  { base: { ...live.base, '../x': 'f'.repeat(64) } },
+]) {
+  put(lockFile, { ...live, ...invalid })
+  const original = sha(lockFile)
+  assert.equal(inspect(future, 2).state, 'unknown')
+  call(node, [gen, 'upgrade', future, 'auto', '--apply'], 2)
+  assert.equal(sha(lockFile), original)
+}
+if (process.platform === 'win32') assert.equal(inspect(future.slice(2), 2).state, 'unknown')
+for (const entry of ['scripts', 'docs', 'README.md']) {
+  const blocked = path.join(tmp, 'occupied ' + entry)
+  fs.mkdirSync(blocked)
+  const item = path.join(blocked, entry)
+  if (entry === 'README.md') fs.mkdirSync(item)
+  else put(item, 'original')
+  for (const flags of [[], ['--apply']]) {
+    call(node, [gen, 'adopt', blocked, 'auto', ...flags], 2)
+    assert.deepEqual(fs.readdirSync(blocked), [entry])
+    assert.ok(!fs.existsSync(path.join(tmp, '_archives', path.basename(blocked))))
+    if (entry === 'README.md') assert.deepEqual(fs.readdirSync(item), [])
+    else assert.equal(fs.readFileSync(item, 'utf8'), 'original')
+  }
+}
+const legacy = path.join(tmp, 'python legacy')
+fs.mkdirSync(path.join(legacy, 'src'), { recursive: true })
+put(path.join(legacy, 'src', 'app.py'), 'raise RuntimeError()')
+assert.equal(call(node, [gen, 'adopt', legacy, 'auto']).stack, 'python')
+assert.deepEqual(fs.readdirSync(legacy), ['src'])
 put(lockFile, { ...live, version: '999.0.0' })
+assert.equal(inspect(future).template, 'project-newer')
 const kept = sha(lockFile)
 call(node, [gen, 'upgrade', future, 'auto', '--apply'], 2)
 assert.equal(sha(lockFile), kept)
 const history = path.join(future, 'docs/HISTORY.md')
 put(history, '# Prior work\n')
 put(lockFile, { ...live, version: '0.9.0', base: { ...live.base, 'docs/HISTORY.md': sha(history) } })
+assert.equal(inspect(future).template, 'available')
 call(node, [gen, 'upgrade', future, 'auto', '--apply'])
 assert.equal(fs.readFileSync(history, 'utf8'), '# Prior work\n')
 assert.equal(parse(lockFile).version, currentVersion)
 for (const stack of ['node', 'js', 'ts', 'web', 'python']) {
   const d = init(stack, '中文 ' + stack)
   const cmd = cli(stack, d)
+  assert.deepEqual(inspect(d), {
+    localVersion: currentVersion,
+    state: 'managed',
+    stack,
+    version: currentVersion,
+    template: 'current',
+  })
   const source = path.join(d, 'src/demo.' + ({ python: 'py', ts: 'ts' }[stack] || 'mjs'))
   const orig = fs.readFileSync(source, 'utf8')
   assert.equal(call(node, [gen, 'init', d, stack, '--apply']).applied, false)
@@ -313,6 +379,14 @@ fs.mkdirSync(existing)
 put(path.join(existing, 'AGENTS.md'), 'Keep existing security rules')
 assert.ok(call(node, [gen, 'adopt', existing, 'auto', '--apply'], 2).critical)
 assert.equal(fs.readdirSync(existing).length, 1)
+const licensed = path.join(tmp, 'licensed')
+fs.mkdirSync(licensed)
+put(path.join(licensed, 'LICENSE'), 'Existing license')
+const licensePlan = call(node, [gen, 'adopt', licensed, 'auto', '--apply'], 2)
+assert.ok(licensePlan.critical && !licensePlan.applied)
+assert.deepEqual(fs.readdirSync(licensed), ['LICENSE'])
+assert.equal(fs.readFileSync(path.join(licensed, 'LICENSE'), 'utf8'), 'Existing license')
+assert.ok(!fs.existsSync(path.join(tmp, '_archives', 'licensed')))
 const pkg = path.join(tmp, 'pkg')
 fs.mkdirSync(pkg)
 for (const file of ['package.json', 'package-lock.json'])

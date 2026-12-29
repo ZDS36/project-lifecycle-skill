@@ -2,11 +2,19 @@
 
 **简体中文** · [English](README.en.md)　[![CI](https://github.com/ZDS36/project-lifecycle-skill/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/ZDS36/project-lifecycle-skill/actions/workflows/check.yml) · [Apache-2.0](LICENSE)
 
-一个按需调用的 Codex Skill，帮你回答三个问题。**从哪里读代码？改完要测什么？什么时候需要独立复核？**
+**只记一个名字 `$project-lifecycle`。** 在 Codex 中点名它，再用自己的话说想做什么。1.2.0 会根据目标和项目状态选择处理方式，原来的六个子命令继续可用。
 
-新项目用 `init` 生成能直接运行的工程骨架。已有项目先用 `audit` 只读体检，再决定是否用 `adopt` 接入。接入后，导航和验收入口保存在项目里，普通工作无需反复加载全局 Skill。
+~~~text
+$project-lifecycle 按刚才的方案把空目录搭成 Python 项目，先跑通离线测试。
+~~~
 
-[安装](#安装) · [六种用法](#什么时候用) · [第一次使用](#第一次使用) · [分级验收](#日常开发) · [命令行试用](#命令行试用) · [参与贡献](CONTRIBUTING.md)
+已有项目也可以从一句话开始。
+
+~~~text
+$project-lifecycle 看看这个老项目的测试漏了什么，只给建议。
+~~~
+
+[安装](#安装) · [直接说需求](#直接说需求) · [只输入名字](#只输入名字) · [第一次使用](#第一次使用) · [分级验收](#日常开发) · [终端命令](#命令行试用) · [贡献指南](CONTRIBUTING.md)
 
 ## 安装
 
@@ -43,38 +51,62 @@ cp -R project-lifecycle/. "$HOME/.agents/skills/project-lifecycle/"
 
 也可下载 ZIP，把 [project-lifecycle/](project-lifecycle/) 子目录复制到 `~/.agents/skills/`。已有同名安装时先备份并对比定制，避免直接覆盖。安装后应能找到 `~/.agents/skills/project-lifecycle/SKILL.md`。
 
-在**目标项目**打开 Codex 新会话，选中 **Project Lifecycle** 或直接发送下面这条消息。
+在**目标项目**打开 Codex 新会话，选择 **Project Lifecycle** 或输入 `$project-lifecycle`。以下示例发到 Codex 对话框。
+
+## 直接说需求
+
+| 你发给 Codex 的话 | 选择的工作流程 |
+| --- | --- |
+| `$project-lifecycle 在空文件夹建一个静态网站，先搭骨架。` | 初始化项目 |
+| `$project-lifecycle 帮旧仓库接入这套工程规范，保留现有 CI。` | 接管已有项目 |
+| `$project-lifecycle 修复导出少一行的问题，补上回归测试。` | 开发与修复 |
+| `$project-lifecycle 找出最值得改的地方，只给建议。` | 只读体检 |
+| `$project-lifecycle 把已接管的工程同步到新版模板，先只预览差异。` | 模板升级预览，不写入 |
+| `$project-lifecycle 全面检查并优化当前项目，先处理一处重复逻辑。` | 主动维护，验证行为保持一致 |
+
+“升级 Vue 依赖”属于开发任务，“升级工程模板”走模板迁移。目标明确时直接选择流程。只说“升级一下框架”且上下文无法确定对象时，AI 会给出符合当前项目的选项。例如，已接管的 Vue 项目可能会看到以下选择。
+
+1. 只预览新版工程模板的差异，不改文件。
+2. 升级 Vue 依赖并修复兼容问题，会改文件。
+
+回复编号即可，之前的只读限制仍然有效。无人值守或要求不提问时，AI 继续完成范围明确的部分，在结果中列出待定项，保留有歧义的文件不动。选择模式不授予发布权限。
+
+## 只输入名字
 
 ~~~text
-$project-lifecycle audit 只读检查这个项目，告诉我从哪里启动、怎样验证，以及最值得先解决的一个问题。
+$project-lifecycle
 ~~~
 
-## 什么时候用
+AI 先只读判断当前目录，给一两个下一步建议。空目录会提示如何开始，已有代码会建议先体检，已接管的项目可对比本地模板版本。无法读取或锁记录异常时会说明限制。单独调用不会创建文件、接管或迁移，也不会主动联网查版本。
 
-以下提示发给 Codex。终端用户可直接看[命令行试用](#命令行试用)。
+<details>
+<summary>已经习惯旧命令？六种写法仍可用</summary>
 
-| 当前需求 | 直接发给 Codex 的提示 | 预期结果 |
-| --- | --- | --- |
-| 新项目还没有代码 | `$project-lifecycle init 在当前空目录初始化 Python 项目，只生成骨架并跑离线验收。` | 工程规则、地图、示例模块、测试和归档工具 |
-| 刚接手别人的仓库 | `$project-lifecycle audit 只读检查测试入口和发布风险，列出最重要的三项发现，证据不足请说明。` | 返回问题、依据和未检查范围，不改文件 |
-| 想让旧项目沿用这套流程 | `$project-lifecycle adopt 先备份，在隔离副本接入现有测试，保留我的 CI 和项目约定。` | 补齐缺项，遇到重大冲突先确认 |
-| 修缺陷或加功能 | `$project-lifecycle develop 修复导出时漏掉最后一行的问题，先复现，再按影响范围验收。` | 定位关联模块、补回归、修复并报告验证结果 |
-| 更新了 Skill，想同步旧工程 | `$project-lifecycle upgrade 先对比模板差异，保留自定义脚本，验证后再迁移。` | 比较原模板、现有内容和新模板，记录迁移结果 |
-| 某个模块反复出错 | `$project-lifecycle evolve 检查导出模块近几次回归，只处理能验证行为不变的改进。` | 聚焦一个问题，重大架构调整先确认 |
+| 原命令 | 适用场景 |
+| --- | --- |
+| `$project-lifecycle init` | 新建工程 |
+| `$project-lifecycle adopt` | 接管旧工程 |
+| `$project-lifecycle develop` | 开发功能或修复缺陷 |
+| `$project-lifecycle audit` | 只读检查，不能顺带修复 |
+| `$project-lifecycle upgrade` | 迁移受管模板 |
+| `$project-lifecycle evolve` | 独立维护 |
+
+把任务写在命令后即可。显式命令保留所选流程，仍受“只预览”“不要改文件”等限制。命令与项目状态不匹配时先澄清。
+
+</details>
 
 ## 第一次使用
 
 **从空目录开始**时，把环境、测试限制和希望得到的结果写在同一条消息里。以下示例可直接复制到 Codex 对话框。
 
 ~~~text
-$project-lifecycle init
-在当前空目录创建 TypeScript 项目，保留私有许可占位。
+$project-lifecycle 在当前空目录创建 TypeScript 项目，保留私有许可占位。
 测试只使用虚构数据和本机回环地址，不连接生产服务。
 先建立工程骨架，跑通示例单测、类型检查和纯净导出复验。
 告诉我下一步从哪里开始写业务代码。不要初始化 Git 或上传。
 ~~~
 
-**接管已有项目**时，先用 `audit` 确认现有启动方式、测试和安全限制。准备修改后再调用 `adopt`。生成工具按文件比较差异，旧项目里的自定义测试、动态加载和构建资源需要逐项登记。示例测试通过只说明骨架可运行。详见[接管和升级流程](project-lifecycle/references/bootstrap.md)。
+**接管已有项目**时，先让 AI 只读确认现有启动方式、测试和安全限制。准备修改后再明确要求接管。生成工具按文件比较差异，旧项目里的自定义测试、动态加载和构建资源需要逐项登记。示例测试通过只说明骨架可运行。详见[接管和升级流程](project-lifecycle/references/bootstrap.md)。
 
 完成初始化或接管后，在目标项目里可从这几处开始。
 
@@ -88,7 +120,7 @@ $project-lifecycle init
 
 ## 日常开发
 
-全局 Skill 只在点名或选中时调用。项目已有本地规则和脚本后，普通修改可以直接说「把保存按钮的文案改成保存草稿，检查相关断言」。需要完整管理本次变更时再用 `develop`。仅咨询语法或讨论方案时无需初始化项目。
+全局 Skill 只在点名或选中时调用。项目已有本地规则和脚本后，普通修改可以直接说「把保存按钮的文案改成保存草稿，检查相关断言」。需要完整管理本次变更时再点名 Skill 并描述任务。仅咨询语法或讨论方案时无需初始化项目。
 
 改动按实际影响判级。一行账号隔离逻辑也会触发最高等级。
 
@@ -100,12 +132,12 @@ $project-lifecycle init
 | L3 | 权限、数据隔离、备份恢复、正式发布 | 至少 3 位独立审查者，最终版本完整验证和专项检查 |
 
 - **复核不足**时只能保留待复审候选。脚本核对证据结构与摘要，审查人身份和实际覆盖由主审确认。调用 Skill 不会自动授权推送或发布。详见[验收规则](project-lifecycle/references/acceptance.md)。
-- **周期维护**按完成的工作批次计数。通常每 5 批筛查一次，有风险时缩短到 3 批，连续两轮稳定后延长到 10 批。没有后台定时器。无关改进只给建议，另开维护任务用 [evolve](project-lifecycle/references/evolve.md)。
+- **周期维护**按完成的工作批次计数。通常每 5 批筛查一次，有风险时缩短到 3 批，连续两轮稳定后延长到 10 批。没有后台定时器。无关改进只给建议，另开维护任务时明确要求[主动优化](project-lifecycle/references/evolve.md)。
 - **备份和隐私**默认在项目外的 `../_archives/<项目名>` 保存快照和证据，可用 `PROJECT_ARCHIVE_ROOT` 改位置。默认不自动清理。敏感信息检查存在漏检可能，公开前请复核导出内容。详见[导航与备份](project-lifecycle/references/develop.md)。
 
 ## 命令行试用
 
-以下是终端命令，在本仓库根目录执行。请选用未被占用的示例目录。第一条只预览，第二条才写入。
+自然语言由 Codex 理解。终端脚本仍使用原有的确定性参数。在本仓库根目录执行以下命令。请选用未被占用的示例目录。第一条只预览，第二条才写入。
 
 ~~~sh
 node project-lifecycle/scripts/manage.mjs init ../sample node
@@ -123,10 +155,8 @@ node scripts/lifecycle.mjs export-clean ../sample-clean
 
 ## 维护与反馈
 
-模板 1.1.0 新增命令参数校验、分图收缩时的索引更新和旧版升级保护。运行 `node project-lifecycle/scripts/manage.mjs --help` 可查看当前生成器版本。
-
-- [验证与贡献](CONTRIBUTING.md) · [测试范围](test/README.md) · [提交问题](https://github.com/ZDS36/project-lifecycle-skill/issues/new/choose)
-- 更新全局 Skill 后，旧项目不会自动改写。需要迁移时在项目里调用 `$project-lifecycle upgrade`，先核对差异再应用。参见[迁移规则](project-lifecycle/references/bootstrap.md)。
+- [验证与贡献](CONTRIBUTING.md) · [意图识别测试](test/README.md) · [提交问题](https://github.com/ZDS36/project-lifecycle-skill/issues/new/choose)
+- 从 1.1.0 升级时先备份本地 Skill，再对比并更新整个技能目录。运行 `node project-lifecycle/scripts/manage.mjs --help` 查看当前生成器版本。更新全局 Skill 后可以直接用自然语言，已有项目无需迁移。需要同步工程模板时再请求预览，参见[迁移规则](project-lifecycle/references/bootstrap.md)。
 
 ## 许可证
 
