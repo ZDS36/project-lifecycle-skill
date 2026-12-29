@@ -1,12 +1,27 @@
-# project-lifecycle
+# Project Lifecycle
 
-把项目的工程规则留在仓库里。新会话按功能定位代码，小改只跑相关测试，大改按风险安排独立审查。全局 Codex Skill 仅在点名时加载。
+给 Codex 用的项目工程管理 Skill。新建项目时生成可运行的骨架，接手旧项目时保留已有约定。后续改动按风险安排测试和独立复核，换一个会话也能从项目地图找到相关代码。
 
-**首版适用范围**　Node.js、JavaScript、TypeScript、Python 和静态网站。其他技术栈由 Agent 复用已有工具链，逐项标明覆盖范围。
+**空目录用 `init`，已有代码先用 `audit`，决定接管再用 `adopt`。** 安装后在 Codex 中打开目标项目，直接发送下面任意一条提示。每次只选一种模式。
+
+[安装](#安装) · [第一次使用](#第一次使用) · [日常开发](#日常开发) · [命令行试用](#命令行试用) · [许可证](#许可证)
+
+## 什么时候用
+
+| 当前需求 | 直接发给 Codex 的提示 | 预期结果 |
+| --- | --- | --- |
+| 新项目还没有代码 | `$project-lifecycle init 在当前空目录初始化 Python 项目，只生成骨架并跑离线验收。` | 工程规则、地图、示例模块、测试和归档工具 |
+| 刚接手别人的仓库 | `$project-lifecycle audit 只读检查测试入口和发布风险，列出最重要的三项发现，证据不足请说明。` | 返回问题、依据和未检查范围，不改文件 |
+| 想让旧项目沿用这套流程 | `$project-lifecycle adopt 先备份，在隔离副本接入现有测试，保留我的 CI 和项目约定。` | 补齐缺项，遇到重大冲突先确认 |
+| 修缺陷或加功能 | `$project-lifecycle develop 修复导出时漏掉最后一行的问题，先复现，再按影响范围验收。` | 定位关联模块、补回归、修复并报告验证结果 |
+| 更新了 Skill，想同步旧工程 | `$project-lifecycle upgrade 先对比模板差异，保留自定义脚本，验证后再迁移。` | 比较原模板、现有内容和新模板，记录迁移结果 |
+| 某个模块反复出错 | `$project-lifecycle evolve 检查导出模块近几次回归，只处理能验证行为不变的改进。` | 聚焦一个问题，重大架构调整先确认 |
 
 ## 安装
 
-复制本仓库的 [project-lifecycle/](project-lifecycle/) 整个目录到用户技能目录，保留同名文件夹。已有同名版本时先保留原件并比较改动。以下 PowerShell 命令在本仓库根目录执行。
+需要能加载 Skill 的 Codex 客户端。生成工具使用 **Node.js 22.18+**，内置 Node.js、JavaScript、TypeScript、Python 和静态网站模板。其他技术栈由 Agent 根据项目现有工具链适配。
+
+下载或克隆仓库后，在**本仓库根目录**执行以下 PowerShell 命令。安装的是包含 `SKILL.md` 的 [project-lifecycle/](project-lifecycle/) 子目录。
 
 ~~~powershell
 $base = Join-Path $HOME '.agents/skills'
@@ -16,20 +31,52 @@ if (Test-Path -LiteralPath $target) { throw '目标已存在，请先对比版�
 Copy-Item -LiteralPath './project-lifecycle' -Destination $target -Recurse
 ~~~
 
-在新会话中选中技能，或输入下列提示。日常工作不必反复点名。
+也可以手动复制到 `~/.agents/skills/project-lifecycle/`。安装后在目标项目打开新会话，选择 **Project Lifecycle** 或输入 `$project-lifecycle audit`。如果找不到，请检查 `SKILL.md` 是否直接位于该目录下，有没有多套一层文件夹。
 
-| 你输入 | 预期行为 |
+## 第一次使用
+
+**从空目录开始**时，把环境、测试限制和希望得到的结果写在同一条消息里。以下示例可直接复制到 Codex 对话框。
+
+~~~text
+$project-lifecycle init
+在当前空目录创建 TypeScript 项目，保留私有许可占位。
+测试只使用虚构数据和本机回环地址，不连接生产服务。
+先建立工程骨架，跑通示例单测、类型检查和纯净导出复验。
+告诉我下一步从哪里开始写业务代码。不要初始化 Git 或上传。
+~~~
+
+**接管已有项目**时，先用 `audit` 确认现有启动方式、测试和安全限制。准备修改后再调用 `adopt`。生成工具按文件比较差异，旧项目里的自定义测试、动态加载和构建资源需要逐项登记。示例测试通过只说明骨架可运行。详见[接管和升级流程](project-lifecycle/references/bootstrap.md)。
+
+完成初始化或接管后，在目标项目里可从这几处开始。
+
+| 要找什么 | 项目内的位置 |
 | --- | --- |
-| `$project-lifecycle init` 在空目录初始化 Python 项目 | 预览并生成可独立运行的工程，跑示例测试和导出演练 |
-| `$project-lifecycle adopt` 检查并接管旧项目 | 先备份和记录存量，再补齐无冲突的规则 |
-| `$project-lifecycle develop` 修复导出漏行 | 按风险追到相关模块、回归和独立复核 |
-| `$project-lifecycle audit` | 只读体检，列出证据和未覆盖项 |
-| `$project-lifecycle upgrade` | 对比受管模板，保留定制，重大冲突暂停 |
-| `$project-lifecycle evolve` | 独立维护一个热点，重大架构变化先确认 |
+| 新会话必须遵守的规则 | `AGENTS.md` |
+| 功能对应的代码、关联文件与测试 | `docs/MAP.md`，大项目按需进入 `docs/ai/modules/` |
+| 启动、单测、完整验收和备份命令 | 项目 `README.md` 的「离线验收」章节 |
+| 模块职责和兼容约定 | `docs/CONTRACTS.md` |
+| 源码范围、排除规则和测试登记 | `scripts/manifest.json` |
 
-## 先试一个空项目
+## 日常开发
 
-全局生成工具使用 Node.js 22.18+。前两条命令分别预览和写入。换成尚未使用的目录。支持 node、js、ts、web 和 python。
+全局 Skill 只在点名或选中时调用。项目已有本地规则和脚本后，普通修改可以直接说「把保存按钮的文案改成保存草稿，检查相关断言」。需要完整管理本次变更时再用 `develop`。仅咨询语法或讨论方案时无需初始化项目。
+
+改动按实际影响判级。一行账号隔离逻辑也会触发最高等级。
+
+| 等级 | 典型改动 | 最低验收要求 |
+| --- | --- | --- |
+| L0 | 文案、格式 | 主 Agent 核对内容与引用 |
+| L1 | 局部功能或缺陷修复 | 主 Agent 运行相关模块测试 |
+| L2 | 跨模块行为、公共接口、重大升级 | 至少 2 位独立审查者，执行基础检查和相关集成验证 |
+| L3 | 权限、数据隔离、备份恢复、正式发布 | 至少 3 位独立审查者，最终版本完整验证和专项检查 |
+
+- **复核不足**时只能保留待复审候选。脚本核对证据结构与摘要，审查人身份和实际覆盖由主审确认。调用 Skill 不会自动授权推送或发布。详见[验收规则](project-lifecycle/references/acceptance.md)。
+- **周期维护**按完成的工作批次计数。通常每 5 批筛查一次，有风险时缩短到 3 批，连续两轮稳定后延长到 10 批。没有后台定时器。无关改进只给建议，另开维护任务用 [evolve](project-lifecycle/references/evolve.md)。
+- **备份和隐私**默认在项目外的 `../_archives/<项目名>` 保存快照和证据，可用 `PROJECT_ARCHIVE_ROOT` 改位置。默认不自动清理。敏感信息检查存在漏检可能，公开前请复核导出内容。详见[导航与备份](project-lifecycle/references/develop.md)。
+
+## 命令行试用
+
+以下是终端命令，在本仓库根目录执行。请选用未被占用的示例目录。第一条只预览，第二条才写入。
 
 ~~~sh
 node project-lifecycle/scripts/manage.mjs init ../sample node
@@ -39,16 +86,9 @@ node scripts/lifecycle.mjs verify
 node scripts/lifecycle.mjs export-clean ../sample-clean
 ~~~
 
-生成后的项目不依赖全局 Skill。Python 3.10+ 使用 `python -B scripts/lifecycle.py`。TypeScript 检查需要预装编译器，可将 PL_TSC 指向本机 tsc.js。静态网页无需应用构建步骤。具体命令和证据格式见生成项目的 README。
+模板名可选 `node`、`js`、`ts`、`python` 或 `web`。生成后，项目脚本可以脱离全局 Skill 运行。Python 项目使用 Python 3.10+ 和 `python -B scripts/lifecycle.py verify`。TypeScript 检查需预装编译器，可将 `PL_TSC` 指向本机 `tsc.js`。静态网站无需应用构建步骤。
 
-## 使用边界
-
-- [导航与备份](project-lifecycle/references/develop.md)　AGENTS.md 指向短地图。项目扩大后按模块读细节，默认跳过历史和长日志。交接文档只在明确要求时生成。
-- [验收](project-lifecycle/references/acceptance.md)　L0、L1 由主 Agent 自验，L2 至少 2 人、L3 至少 3 人独立审核。审查身份和业务结论须人工或由主 Agent 核对。命令行验证证据结构与内容一致性，不能鉴定审查人身份。
-- [自迭代](project-lifecycle/references/evolve.md)　已有批次驱动 3/5/10 周期。没有信号不唤醒 AI。当前任务内可自主改善等价低风险实现，其他事项只提示。没有后台定时器。
-- [接管与迁移](project-lifecycle/references/bootstrap.md)　在隔离副本验证。生成工具只负责文件级比较，不自动改写旧业务、安装依赖或理解任意框架。已有测试、动态加载、构建资源和业务入口需要按实际契约登记。只有必要时才创建专属用户路径技能。
-- 归档采用项目外的不可覆盖目录快照，保留证据。默认不清理。仅处理可信的本地工程，工作区和归档目录由当前用户控制。摘要可检测漂移，不能抵抗同时伪造数据和记录。清单与内容检查不能保证发现所有敏感数据，发出前仍需人工复核。默认拒绝链接、非 UTF-8 及未列入范围的源码。二进制资源需先设计单独的安全规则。
-- 测试脚本提供独立工作目录与回环环境参数，离线约束由测试实现与执行环境共同保证。不要运行未检查的第三方项目脚本。CI 环境准备与离线检查分开。项目模板中的 LICENSE 为私有占位。
+只在可信项目中运行已检查的脚本。测试入口提供临时目录与回环参数，实际离线隔离还取决于测试代码和运行环境。导出默认拒绝链接、非 UTF-8 文件及清单外源码，二进制资源需要单独设计规则。
 
 ## 验证本仓库
 
@@ -60,4 +100,16 @@ node test/acceptance.mjs
 
 可用 PL_PYTHON 选择解释器、PL_TSC 指定编译器、PL_ACCEPTANCE 指定已存在的外部证据目录。网页实测还需本地 Playwright 与 Chromium 或 Edge，PL_BROWSER 可指定浏览器路径。使用 `node test/web.mjs "上一步的证据目录/source web" "新的外部证据目录"`。详见 [验收说明](test/README.md)。
 
-本项目未指定公开许可。提交或发布始终需要单独授权。
+## 许可证
+
+Copyright 2026 [ZDS36](https://github.com/ZDS36)
+
+本仓库采用 [Apache License 2.0](LICENSE)，允许使用、修改、商用和再分发。分发修改版时，请附上许可证副本，在修改过的文件中显著注明已作修改，并按第 4 条保留适用的版权、署名及 [NOTICE](NOTICE) 声明。
+
+修改说明示例，可根据文件格式写成注释。
+
+~~~text
+Modified by example-team — updated the Python test runner.
+~~~
+
+初始化工具会为新项目生成私有许可占位，项目作者自行选择业务代码的许可。分发包含本仓库代码的内容时，仍应遵守相应许可条款。
