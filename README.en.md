@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · **English**　[![CI](https://github.com/ZDS36/project-lifecycle-skill/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/ZDS36/project-lifecycle-skill/actions/workflows/check.yml) · [Apache-2.0](LICENSE)
 
-**Just type `$project-lifecycle` and describe your goal.** Codex selects a workflow using your request and the project context. Version 1.3.0 keeps all six original commands.
+**Just type `$project-lifecycle` and describe your goal.** Codex selects a workflow using your request and the project context. Version 1.3.1 keeps all six original commands.
 
 ~~~text
 $project-lifecycle Find the gaps in this project's tests. Give me recommendations only.
@@ -80,6 +80,12 @@ Reply with a number. Prior read-only limits still apply. In unattended runs or w
 Append your task to the command. Explicit modes respect preview and read-only limits. A conflicting instruction does not grant permission to make changes.
 
 </details>
+
+## Less repeated work in 1.3.1
+
+For a missing payment, trace the existing exporter and its callers, reproduce the failure in a test and fix the shared cause. Reuse verified information while inputs and conditions hold. Summarize long logs and retain the evidence, risks and gaps.
+
+Explore alternatives freely and widen the investigation when evidence is incomplete. All verification and independent review requirements still apply. Token usage varies with the task and cache. No Ponytail installation is required. Updating the global skill activates the new [development guide](project-lifecycle/references/develop.md). Preview and approve a separate template upgrade to update an existing project's `AGENTS.md`. Conflicting edits to that file stop the upgrade.
 
 ## What changed in 1.3.0
 

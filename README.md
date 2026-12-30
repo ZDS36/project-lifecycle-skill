@@ -2,7 +2,7 @@
 
 **简体中文** · [English](README.en.md)　[![CI](https://github.com/ZDS36/project-lifecycle-skill/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/ZDS36/project-lifecycle-skill/actions/workflows/check.yml) · [Apache-2.0](LICENSE)
 
-**只记一个名字 `$project-lifecycle`。** 在 Codex 中点名它，再用自己的话说想做什么。1.3.0 会根据目标和项目状态选择处理方式，原来的六个子命令继续可用。
+**只记一个名字 `$project-lifecycle`。** 在 Codex 中点名它，再用自己的话说想做什么。1.3.1 会根据目标和项目状态选择处理方式，原来的六个子命令继续可用。
 
 ~~~text
 $project-lifecycle 我想做个记账本，双击就能打开，没网也能用。先帮我把空文件夹准备好，功能以后再做。
@@ -121,6 +121,14 @@ $project-lifecycle 我想做一个家庭相册，电脑上用浏览器打开，�
 
 全局 Skill 只在点名或选中时调用。项目已有本地规则和脚本后，普通修改可以直接说「把保存按钮的文案改成保存草稿，检查相关断言」。需要完整管理本次变更时再点名 Skill 并描述任务。仅咨询语法或讨论方案时无需初始化项目。
 
+### 1.3.1 怎样减少重复工作
+
+例如修复账单漏行时，先找现有导出函数和调用方，补上能复现漏行的测试，再修复共同根因。无需另写一套导出器。内容和条件没变时复用已核实的信息，长日志只回显关键证据，保留风险和未验证项。
+
+可以充分探索和比较方案，证据不足就扩大检查。节省用量不限制思考或探索，也不改变验收要求。无需安装 Ponytail。实际 Token 用量随任务和缓存而变。更新全局 Skill 即可使用新版[开发指南](project-lifecycle/references/develop.md)。已有项目的 `AGENTS.md` 需另行预览并确认模板升级，该文件有定制冲突时会暂停升级。
+
+### 验收等级
+
 改动按实际影响判级。一行账号隔离逻辑也会触发最高等级。
 
 | 等级 | 典型改动 | 最低验收要求 |
@@ -177,7 +185,7 @@ node scripts/lifecycle.mjs export-clean ../sample-clean
 ## 维护与反馈
 
 - [验证与贡献](CONTRIBUTING.md) · [意图识别测试](test/README.md) · [提交问题](https://github.com/ZDS36/project-lifecycle-skill/issues/new/choose)
-- 从 1.1.0 或 1.2.0 升级时先备份本地 Skill，再对比并更新整个技能目录。运行 `node project-lifecycle/scripts/manage.mjs --help` 查看当前生成器版本。更新全局 Skill 后可以直接用自然语言，已有项目无需迁移。需要同步工程模板时再请求预览，参见[迁移规则](project-lifecycle/references/bootstrap.md)。
+- 从旧版升级时先备份本地 Skill，再对比并更新整个技能目录。运行 `node project-lifecycle/scripts/manage.mjs --help` 查看当前生成器版本。更新全局 Skill 后可以直接用自然语言，已有项目无需迁移。需要同步工程模板时再请求预览，参见[迁移规则](project-lifecycle/references/bootstrap.md)。
 
 ## 许可证
 

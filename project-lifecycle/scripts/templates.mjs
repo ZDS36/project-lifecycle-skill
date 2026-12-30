@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 const assets = fileURLToPath(new URL('../assets/', import.meta.url))
-export const VERSION = '1.3.0'
+export const VERSION = '1.3.1'
 const stacks = ['node', 'js', 'ts', 'python', 'web']
 function validSegment(part) {
   return (
@@ -104,16 +104,16 @@ export function templates(stack, name) {
   add(
     'AGENTS.md',
     `
-# 当前基线
-${name} · ${stack} · 工程模板 ${VERSION}。交接记录仅在用户明确要求时生成。
-# 授权与安全
-离线验证。只用虚构数据、独立临时目录和随机回环端口。禁止真实账号、生产服务、密钥外发及批量删除。未经授权不得发布。
-# 按影响验收
-改前按 [README](README.md#离线验收) 建批备份。L0 文案自查，L1 局部改动主 Agent 定向验收。跨模块行为和重大重构 L2 至少 2 位独立只读子 Agent。
-权限、隔离、关键并发与状态转换、恢复、不可逆迁移或正式发布 L3 至少 3 位。按最高风险升级，先补拍快照。审查不足只能待复审。
-# 按需查阅
-先查 [地图](docs/MAP.md)，再按主题查 [契约](docs/CONTRACTS.md) 与测试。通常分段约 200 行，无关目录、历史和长日志默认跳过，证据不足可扩大范围。
-日常使用本地脚本，勿主动加载全局技能。按批次筛查，任务外改进只给建议。
+# 基线
+${name} · ${stack} · 模板 ${VERSION}。仅按明确要求写交接。
+# 安全
+离线验证限虚构数据、独立临时目录、随机回环端口。禁止真实账号、生产服务、密钥外发、批量删除及未授权发布。
+# 验收
+写前按 [README](README.md#离线验收) 建批备份。L0 文案自查，L1 局部由主 Agent 定向验收。
+跨模块行为或重大重构 L2 至少 2 位独立只读子 Agent。权限、隔离、关键并发与状态转换、恢复、不可逆迁移或正式发布 L3 至少 3 位。按最高风险升档，先补拍快照。审查不足只能待复审。
+# 开发
+先查[地图](docs/MAP.md)，按需读[契约](docs/CONTRACTS.md)和测试，约 200 行一段。略过无关内容和长日志，缺证据就扩查。
+充分探索，优先复用，精简改动和输出，保留功能、证据与验收。用本地脚本，不主动加载全局技能。按批筛查，无关改进只给建议。
 `,
   )
   add(

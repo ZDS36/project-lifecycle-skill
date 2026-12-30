@@ -22,6 +22,7 @@ for (const mode of modes) {
     assert.ok(read(doc).includes('$project-lifecycle ' + mode), doc + ' lacks ' + mode)
 }
 for (const doc of guides) {
+  assert.ok(read(doc).includes(VERSION), doc + ' lacks the current version')
   const natural = read(doc)
     .split('\n')
     .filter(
@@ -64,6 +65,11 @@ for (const file of [
 }
 for (const stack of ['node', 'js', 'ts', 'python', 'web']) {
   const files = templates(stack, 'sample')
+  const rules = files['AGENTS.md']
+  assert.match(rules, /探索.*复用.*验收/)
+  assert.match(rules, /L2 至少 2 位独立只读子 Agent/)
+  assert.match(rules, /L3 至少 3 位/)
+  assert.ok(Buffer.byteLength(rules) <= 3072 && rules.trim().split('\n').length <= 80)
   const manifest = JSON.parse(files['scripts/manifest.json'])
   assert.equal(manifest.version, VERSION)
   assert.equal(manifest.stack, stack)
