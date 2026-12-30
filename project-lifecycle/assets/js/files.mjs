@@ -65,6 +65,7 @@ export function excluded(p) {
 }
 export function included(p, kind = 'source') {
   if (!['source', 'release'].includes(kind)) fail('unknown scope')
+  if (kind === 'release' && config.sourceOnly?.includes(p)) return false
   return !excluded(p) && config[kind].some((r) => p === r || p.startsWith(r + '/'))
 }
 export function checked(base, p) {
@@ -90,7 +91,9 @@ function inspectJson(v, p) {
   for (const [key, value] of Object.entries(v)) {
     const k = key.replace(/[^a-z0-9]/gi, '')
     if (
-      /(?:passw(?:or)?d|token|secret|cookie|authorization|session(?:id)?|apiKey|privateKey)s?$/i.test(k) &&
+      /(?:passw(?:or)?d|token|secret|cookie|authorization|session(?:id)?|apiKey|privateKey)s?$/i.test(
+        k,
+      ) &&
       value != null &&
       value !== ''
     )
@@ -134,7 +137,56 @@ function scanText(s, p) {
       fail('unlisted domain: ' + p)
   }
 }
-export function gather(base = root, kind = 'source', strict = false) {
+// A broad directory allow-list does not imply consent to publish its data files.
+function reviewFile(p, kind) {
+  const release = kind === 'release'
+  if (!included(p) && !(release && included(p, 'release'))) fail('unlisted file: ' + p)
+  if (/\.(?:[cm]?[jt]sx?|py)$/i.test(p)) return
+  if (
+    !included(p, 'release') &&
+    /^(?:docs\/ai\/modules\/part-[1-9]\d*\.md|AGENTS\.md|README\.md|docs\/(?:MAP|HISTORY|CONTRACTS)\.md)$/.test(
+      p,
+    )
+  )
+    return
+  const sourceOnly = config.sourceOnly || []
+  if (!Array.isArray(sourceOnly)) fail('expected sourceOnly paths')
+  const shared = (config.runtimeRequired || []).includes(p)
+  if (
+    !release &&
+    !shared &&
+    !sourceOnly.includes(p) &&
+    !config.source.includes(p) &&
+    !config.required.includes(p) &&
+    p !== 'scripts/lifecycle.lock.json'
+  )
+    fail('review source resource: ' + p)
+  if (
+    release &&
+    included(p, kind) &&
+    !shared &&
+    !config.release.includes(p) &&
+    !config.releaseRequired.includes(p)
+  )
+    fail('review release resource: ' + p)
+  if (
+    release &&
+    !included(p, kind) &&
+    !sourceOnly.includes(p) &&
+    ![
+      'scripts/manifest.json',
+      'scripts/lifecycle.lock.json',
+      '.github/workflows/ci.yml',
+      '.gitignore',
+      'tsconfig.json',
+      'pnpm-lock.yaml',
+      'yarn.lock',
+      'uv.lock',
+    ].includes(p)
+  )
+    fail('review release resource: ' + p)
+}
+export function gather(base = root, kind = 'source', strict = false, exporting = false) {
   const result = {},
     release = kind === 'release'
   function walk(sub) {
@@ -149,8 +201,10 @@ export function gather(base = root, kind = 'source', strict = false) {
         walk(p)
         continue
       }
+      if (exporting) reviewFile(p, kind)
       if (!included(p, kind)) {
-        if (strict || (!release && /\.([cm]?[jt]sx?|py|html?|css)$/i.test(p))) fail('unlisted file: ' + p)
+        if (strict || (!release && /\.([cm]?[jt]sx?|py|html?|css)$/i.test(p)))
+          fail('unlisted file: ' + p)
         continue
       }
       if (!e.isFile() || Object.hasOwn(result, p) || p === '__proto__') fail('invalid entry')
@@ -162,6 +216,8 @@ export function gather(base = root, kind = 'source', strict = false) {
   walk('')
   for (const p of release ? config.releaseRequired : config.required)
     if (!Object.hasOwn(result, p)) fail('missing required: ' + p)
+  for (const p of config.runtimeRequired || [])
+    if (!Object.hasOwn(result, p)) fail('missing runtime resource: ' + p)
   if (!Object.keys(result).length) fail('empty inventory')
   return result
 }
@@ -204,10 +260,10 @@ export function verifySnapshot(dir, files) {
 }
 export function exportTree(dest, kind = 'source') {
   if (!dest) fail('target required')
-  const files = gather(root, kind)
+  const files = gather(root, kind, false, true)
   snapshot(path.resolve(dest), files)
-  if (fingerprint(gather(root, kind)) !== fingerprint(files)) fail('source changed')
-  return { count: Object.keys(files).length, scope: kind, digest: fingerprint(files) }
+  if (fingerprint(gather(root, kind, false, true)) !== fingerprint(files)) fail('source changed')
+  return { count: Object.keys(files).length, scope: kind, verified: false, digest: fingerprint(files) }
 }
 export function redact(s) {
   return String(s)

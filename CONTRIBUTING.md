@@ -24,6 +24,7 @@ Run from the repository root. The first two commands only need Node. The third n
 node test/repository.mjs
 node test/intents.mjs check
 node test/acceptance.mjs
+node test/coverage.mjs
 ~~~
 
 | 环境变量 / Variable | 用途 / Purpose |

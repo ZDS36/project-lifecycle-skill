@@ -1,3 +1,4 @@
+import { impact } from './impact.mjs'
 import path from 'node:path'
 import fs from 'node:fs'
 import { root, config, hash, checked, fail, gather, scan } from './files.mjs'
@@ -11,6 +12,7 @@ export function contract(mode, mod) {
     'scripts/files.mjs',
     'scripts/navigation.mjs',
     'scripts/batch.mjs',
+    'scripts/impact.mjs',
   ])
   const registered = new Set(config.testHelpers || [])
   const tests = new Set(),
@@ -44,6 +46,7 @@ export function contract(mode, mod) {
       jobs.push(['typecheck', [tsc, '--noEmit', '-p', 'tsconfig.json']])
     }
   }
+  const selected = []
   for (const [kind, list] of [
     ['test', config.tests],
     ['special', mode === 'verify' ? config.special : []],
@@ -51,14 +54,11 @@ export function contract(mode, mod) {
     for (const t of list) {
       if (mode === 'unit' && mod !== t.id) continue
       inputs.add(t.file)
-      for (const p of t.inputs || []) inputs.add(p)
-      for (const row of config.map.filter((r) => r.test === t.file)) {
-        inputs.add(row.file)
-        for (const p of row.related || []) inputs.add(p)
-      }
+      selected.push(t.file)
       jobs.push([kind + ':' + t.id, ['--test-reporter=tap', checked(root, t.file)], t.count])
     }
   }
+  for (const p of impact(selected).inputs) inputs.add(p)
   for (const p of ['package.json', 'package-lock.json', 'tsconfig.json', 'yarn.lock', 'pnpm-lock.yaml'])
     if (fs.existsSync(path.join(root, p))) inputs.add(p)
   const stamps = [...inputs].map((p) => {

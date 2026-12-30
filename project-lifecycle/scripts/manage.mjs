@@ -1,3 +1,4 @@
+import { discover } from './discover.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
@@ -39,23 +40,6 @@ function put(f, data, expected = null) {
   if (expected !== null && (!stat(f) || hash(fs.readFileSync(f)) !== expected)) stop('concurrent change')
   fs.writeFileSync(f, data, { flag: expected === null ? 'wx' : 'w' })
 }
-function detect(root) {
-  const names = fs.readdirSync(root)
-  if (names.includes('tsconfig.json')) return 'ts'
-  if (names.includes('package.json')) return 'node'
-  if (names.some((p) => /\.py$|^pyproject\.toml$/.test(p))) return 'python'
-  if (names.includes('index.html')) return 'web'
-  const src = path.join(root, 'src')
-  if (stat(src)?.isDirectory()) {
-    const entries = fs
-      .readdirSync(src, { withFileTypes: true })
-      .filter((e) => e.isFile())
-      .map((e) => e.name)
-    if (entries.some((p) => p.endsWith('.py')) && !entries.some((p) => /\.[cm]?[jt]sx?$/i.test(p)))
-      return 'python'
-  }
-  return 'js'
-}
 function plan([action, target, stack, ...options]) {
   if (['-h', '--help'].includes(action) && target === undefined)
     return {
@@ -94,7 +78,29 @@ function plan([action, target, stack, ...options]) {
       saved.version.localeCompare(VERSION, 'en', { numeric: true }) > 0)
   )
     stop('unknown or newer template version; refusing downgrade')
-  const type = stack && stack !== 'auto' ? stack : saved?.stack || (exists ? detect(root) : 'node')
+  const discovery = exists && !saved ? discover(root) : null
+  const guess =
+    discovery?.stacks.length === 1 && discovery.stacks[0] !== 'other' ? discovery.stacks[0] : null
+  const explicit = stack && stack !== 'auto'
+  const uncertain =
+    !explicit &&
+    !saved &&
+    !!discovery &&
+    action !== 'init' &&
+    (discovery.partial || discovery.roots.length > 1 || !guess)
+  const type = explicit ? stack : saved?.stack || guess || 'node'
+  if (uncertain && (discovery.stacks.length || discovery.partial))
+    return {
+      mode: action,
+      stack: null,
+      discovery,
+      changes: [],
+      conflicts: ['stack'],
+      critical: true,
+      next: 'Choose the intended application directory and stack before applying.',
+      applied: false,
+      verified: false,
+    }
   if (saved && saved.stack !== type) stop('stack change requires manual migration')
   if (action === 'init' && exists && !saved && fs.readdirSync(root).length)
     stop('use adopt for an existing project')
@@ -128,17 +134,24 @@ function plan([action, target, stack, ...options]) {
   const critical = conflicts.some((p) =>
     /^(LICENSE$|AGENTS\.md|scripts\/|\.github\/|\.gitignore|docs\/CONTRACTS\.md)/.test(p),
   )
+  if (uncertain && !critical) conflicts.push('stack')
   const result = {
     mode: action,
-    stack: type,
-    changes: changes.map((c) => c.p),
+    ...(discovery ? { discovery } : {}),
+    ...(conflicts.includes('README.md')
+      ? {
+          next: 'Preserve the current README and merge the offline verification section before running checks.',
+        }
+      : {}),
+    stack: uncertain ? null : type,
+    changes: uncertain ? [] : changes.map((c) => c.p),
     conflicts,
     custom,
-    critical,
+    critical: critical || uncertain,
     applied: false,
     verified: false,
   }
-  if (action === 'audit' || !options.includes('--apply') || critical) return result
+  if (action === 'audit' || !options.includes('--apply') || result.critical) return result
   if (!changes.length && (conflicts.length || (saved && saved.version === VERSION))) return result
   const archive = path.resolve(
     root,
@@ -146,7 +159,8 @@ function plan([action, target, stack, ...options]) {
   )
   plain(archive, true)
   const rel = path.relative(root, archive)
-  if (!rel || (!path.isAbsolute(rel) && rel.split(path.sep)[0] !== '..')) stop('archive must be external')
+  if (!rel || (!path.isAbsolute(rel) && rel.split(path.sep)[0] !== '..'))
+    stop('archive must be external')
   const d = path.join(archive, 'migration', randomUUID())
   const rec = { ...result, base, version: VERSION, changes }
   put(path.join(d, 'plan.json'), JSON.stringify(rec, null, 2))

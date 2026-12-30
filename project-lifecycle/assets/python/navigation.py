@@ -74,7 +74,9 @@ def refs(term):
     return dict(textMatches=found[:60],count=len(found),dynamic='unconfirmed')
 
 def guard():
+    from impact import validate_paths
     files=gather()
+    validate_paths(files)
     a,c,r=map(content,['AGENTS.md','docs/CONTRACTS.md','README.md'])
     require(budget(a,80,3072) and all(len(s)<=280 for s in a.splitlines()),'entry budget')
     for marker in CONFIG['anchors']:

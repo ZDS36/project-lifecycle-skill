@@ -2,16 +2,16 @@
 
 **简体中文** · [English](README.en.md)　[![CI](https://github.com/ZDS36/project-lifecycle-skill/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/ZDS36/project-lifecycle-skill/actions/workflows/check.yml) · [Apache-2.0](LICENSE)
 
-**只记一个名字 `$project-lifecycle`。** 在 Codex 中点名它，再用自己的话说想做什么。1.2.0 会根据目标和项目状态选择处理方式，原来的六个子命令继续可用。
+**只记一个名字 `$project-lifecycle`。** 在 Codex 中点名它，再用自己的话说想做什么。1.3.0 会根据目标和项目状态选择处理方式，原来的六个子命令继续可用。
 
 ~~~text
-$project-lifecycle 按刚才的方案把空目录搭成 Python 项目，先跑通离线测试。
+$project-lifecycle 我想做个记账本，双击就能打开，没网也能用。先帮我把空文件夹准备好，功能以后再做。
 ~~~
 
-已有项目也可以从一句话开始。
+不用指定编程语言。说清楚打算在哪里使用、想要什么结果就行。已有项目也可以从一句话开始。
 
 ~~~text
-$project-lifecycle 看看这个老项目的测试漏了什么，只给建议。
+$project-lifecycle 我把这个工具发给朋友以后查不到价格了。先看看是不是漏了文件，只给建议。
 ~~~
 
 [安装](#安装) · [直接说需求](#直接说需求) · [只输入名字](#只输入名字) · [第一次使用](#第一次使用) · [分级验收](#日常开发) · [终端命令](#命令行试用) · [贡献指南](CONTRIBUTING.md)
@@ -97,13 +97,12 @@ AI 先只读判断当前目录，给一两个下一步建议。空目录会提�
 
 ## 第一次使用
 
-**从空目录开始**时，把环境、测试限制和希望得到的结果写在同一条消息里。以下示例可直接复制到 Codex 对话框。
+**从空目录开始**时，告诉它你想做什么、在哪里使用和有什么限制。以下示例可直接复制。
 
 ~~~text
-$project-lifecycle 在当前空目录创建 TypeScript 项目，保留私有许可占位。
-测试只使用虚构数据和本机回环地址，不连接生产服务。
-先建立工程骨架，跑通示例单测、类型检查和纯净导出复验。
-告诉我下一步从哪里开始写业务代码。不要初始化 Git 或上传。
+$project-lifecycle 我想做一个家庭相册，电脑上用浏览器打开，离线也能看。
+先在空目录做好开发准备，用假照片试一下，不要上传或发布。
+告诉我做好了什么，以后从哪儿继续。
 ~~~
 
 **接管已有项目**时，先让 AI 只读确认现有启动方式、测试和安全限制。准备修改后再明确要求接管。生成工具按文件比较差异，旧项目里的自定义测试、动态加载和构建资源需要逐项登记。示例测试通过只说明骨架可运行。详见[接管和升级流程](project-lifecycle/references/bootstrap.md)。
@@ -135,6 +134,28 @@ $project-lifecycle 在当前空目录创建 TypeScript 项目，保留私有许�
 - **周期维护**按完成的工作批次计数。通常每 5 批筛查一次，有风险时缩短到 3 批，连续两轮稳定后延长到 10 批。没有后台定时器。无关改进只给建议，另开维护任务时明确要求[主动优化](project-lifecycle/references/evolve.md)。
 - **备份和隐私**默认在项目外的 `../_archives/<项目名>` 保存快照和证据，可用 `PROJECT_ARCHIVE_ROOT` 改位置。默认不自动清理。敏感信息检查存在漏检可能，公开前请复核导出内容。详见[导航与备份](project-lifecycle/references/develop.md)。
 
+## 1.3.0 怎样避免漏测和漏文件
+
+| 你可以直接说 | Skill 会怎么做 |
+| --- | --- |
+| “账单总少最后一笔，帮我修好再试一次。” | 根据改动反查受影响的测试。只跑无关护栏无法完成这次修复的验收。 |
+| “旧工具也帮我管起来，原来的东西别丢。” | 有限查看子目录和配置文件名，遇到混合项目先定位应用。保留已有说明，按需合入验收章节。 |
+| “把它拷到新文件夹里，看看价格查询还能不能用。” | 核实运行资源，给真实入口加测试，在原目录和全新源码副本分别验证，报告两次结果。 |
+
+旧项目需先让 AI 登记实际用到的数据文件和业务测试。只有示例通过时，只能确认工程骨架可用。未登记的数据资源、额外文档和页面会阻止导出，即使位于源码文件夹也要逐文件确认。生成的导航页和标准文档按内置规则处理。请人工核对源码和文档里的私有内容。副本复验只传入必要的系统和工具环境，避免借用原工程的配置。动态加载、二进制资源和发行包仍要按实际使用方式检查。
+
+<details>
+<summary>维护者可展开查看新增的验收入口</summary>
+
+在已升级项目中按项目 README 使用以下功能。旧命令继续可用。
+
+- 用 `impact 文件路径` 查已登记的依赖、消费者和模块。`status` 给出未签字的 `reviewDraft`。同批次多个相关单测的运行编号可用逗号连接。用例数量不符时查看 `countChanges`，核实前不降低预期。
+- 在 `scripts/manifest.json` 的 `map[].related` 登记直接依赖，在测试的 `inputs` 补充数据文件。运行必需文件应同时纳入 `source`、`release`、`runtimeRequired`。只在源码中使用的资源可用 `sourceOnly` 明确标记。
+- 将真正验证业务行为的 `tests` 或 `special` 编号填入 `business`。`verify` 标明 `framework` 或 `registered`。`verify-export 新目录` 在可信项目中依次验证原件和新导出的源码副本。`export-clean` 仍仅复制与核对文件。
+- 自动识别最多查看四层子目录和 1600 项。混合或不确定时选定目标应用再接入。资源候选只显示前 24 条，需核实实际依赖。
+
+</details>
+
 ## 命令行试用
 
 自然语言由 Codex 理解。终端脚本仍使用原有的确定性参数。在本仓库根目录执行以下命令。请选用未被占用的示例目录。第一条只预览，第二条才写入。
@@ -147,7 +168,7 @@ node scripts/lifecycle.mjs verify
 node scripts/lifecycle.mjs export-clean ../sample-clean
 ~~~
 
-模板名可选 `node`、`js`、`ts`、`python` 或 `web`。生成后，项目脚本可以脱离全局 Skill 运行。Python 项目使用 Python 3.10+ 和 `python -B scripts/lifecycle.py verify`。TypeScript 检查需预装编译器，可将 `PL_TSC` 指向本机 `tsc.js`。静态网站无需应用构建步骤。
+模板名可选 `node`、`js`、`ts`、`python` 或 `web`。生成后，项目脚本可以脱离全局 Skill 运行。Python 项目使用 Python 3.10+ 和 `python -B scripts/lifecycle.py verify`。TypeScript 检查需预装编译器，可将 `PL_TSC` 指向本机 `tsc.js`。静态网站示例可直接双击 index.html 离线使用，也可启动本地预览。
 
 只在可信项目中运行已检查的脚本。测试入口提供临时目录与回环参数，实际离线隔离还取决于测试代码和运行环境。导出默认拒绝链接、非 UTF-8 文件及清单外源码，二进制资源需要单独设计规则。
 
@@ -156,7 +177,7 @@ node scripts/lifecycle.mjs export-clean ../sample-clean
 ## 维护与反馈
 
 - [验证与贡献](CONTRIBUTING.md) · [意图识别测试](test/README.md) · [提交问题](https://github.com/ZDS36/project-lifecycle-skill/issues/new/choose)
-- 从 1.1.0 升级时先备份本地 Skill，再对比并更新整个技能目录。运行 `node project-lifecycle/scripts/manage.mjs --help` 查看当前生成器版本。更新全局 Skill 后可以直接用自然语言，已有项目无需迁移。需要同步工程模板时再请求预览，参见[迁移规则](project-lifecycle/references/bootstrap.md)。
+- 从 1.1.0 或 1.2.0 升级时先备份本地 Skill，再对比并更新整个技能目录。运行 `node project-lifecycle/scripts/manage.mjs --help` 查看当前生成器版本。更新全局 Skill 后可以直接用自然语言，已有项目无需迁移。需要同步工程模板时再请求预览，参见[迁移规则](project-lifecycle/references/bootstrap.md)。
 
 ## 许可证
 

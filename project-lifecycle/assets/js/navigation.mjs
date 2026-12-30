@@ -1,3 +1,4 @@
+import {validatePaths} from './impact.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -121,6 +122,7 @@ export function guard() {
     a = content('AGENTS.md'),
     c = content('docs/CONTRACTS.md'),
     r = content('README.md')
+  validatePaths(files)
   if (!budget(a, 80, 3072) || a.split('\n').some((s) => [...s].length > 280)) fail('entry budget')
   for (const marker of config.anchors) if (!a.includes(marker)) fail('missing anchor: ' + marker)
   for (const text of [a, c]) {

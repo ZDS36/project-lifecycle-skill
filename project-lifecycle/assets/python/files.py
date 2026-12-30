@@ -61,6 +61,8 @@ def excluded(p):
 
 def included(p,kind='source'):
     require(kind in ('source','release'),'unknown scope')
+    if kind=='release' and p in CONFIG.get('sourceOnly',[]):
+        return False
     return not excluded(p) and any(p==r or p.startswith(r+'/') for r in CONFIG[kind])
 
 def checked(base,p):
@@ -102,7 +104,27 @@ def scan_text(s,p):
         domain=authority.split(':')[0]
         require(domain.lower() in ['localhost','127.0.0.1','example.com','example.org','example.net',*CONFIG.get('domains',[])],'unlisted domain: '+p)
 
-def gather(base=ROOT,kind='source',strict=False):
+def review_file(p,kind):
+    release=kind=='release'
+    require(included(p) or release and included(p,'release'),'unlisted file: '+p)
+    if re.search(r'\.(?:[cm]?[jt]sx?|py)$',p,re.I):
+        return
+    if not included(p,'release') and re.fullmatch(r'docs/ai/modules/part-[1-9]\d*\.md|AGENTS\.md|README\.md|docs/(?:MAP|HISTORY|CONTRACTS)\.md',p):
+        return
+    source_only=CONFIG.get('sourceOnly',[])
+    require(isinstance(source_only,list),'expected sourceOnly paths')
+    shared=p in CONFIG.get('runtimeRequired',[])
+    if not release:
+        require(shared or p in source_only or p in CONFIG['source'] or p in CONFIG['required']
+                or p=='scripts/lifecycle.lock.json','review source resource: '+p)
+    elif included(p,kind):
+        require(shared or p in CONFIG['release'] or p in CONFIG['releaseRequired'],'review release resource: '+p)
+    else:
+        require(p in source_only or p in ('scripts/manifest.json','scripts/lifecycle.lock.json',
+                '.github/workflows/ci.yml','.gitignore','tsconfig.json','pnpm-lock.yaml','yarn.lock','uv.lock'),
+                'review release resource: '+p)
+
+def gather(base=ROOT,kind='source',strict=False,exporting=False):
     result={}
     def walk(folder):
         for f in folder.iterdir():
@@ -113,7 +135,10 @@ def gather(base=ROOT,kind='source',strict=False):
             require(not link(f),'link in input')
             if f.is_dir():
                 walk(f)
-            elif not included(p,kind):
+                continue
+            if exporting:
+                review_file(p,kind)
+            if not included(p,kind):
                 require(not strict and (kind=='release' or not re.search(r'\.([cm]?[jt]sx?|py|html?|css)$',p,re.I)),'unlisted file: '+p)
             else:
                 require(p!='__proto__','invalid entry')
@@ -123,6 +148,8 @@ def gather(base=ROOT,kind='source',strict=False):
     walk(base)
     for p in CONFIG['releaseRequired' if kind=='release' else 'required']:
         require(p in result,'missing required: '+p)
+    for p in CONFIG.get('runtimeRequired',[]):
+        require(p in result,'missing runtime resource: '+p)
     require(result,'empty inventory')
     return result
 
@@ -158,10 +185,10 @@ def snapshot(target,files,base=ROOT):
     verify_snapshot(target,files)
 
 def export_tree(dest,kind='source'):
-    files=gather(ROOT,kind)
+    files=gather(ROOT,kind,exporting=True)
     snapshot(Path(dest).absolute(),files)
-    require(gather(ROOT,kind)==files,'source changed')
-    return dict(count=len(files),scope=kind,digest=fingerprint(files))
+    require(gather(ROOT,kind,exporting=True)==files,'source changed')
+    return dict(count=len(files),scope=kind,verified=False,digest=fingerprint(files))
 
 def redact(s):
     return '\n'.join('[redacted]' if FIELD.search(line) or PATTERN.search(line) or re.search(r'secret|password|token|cookie|authorization|api.key|bearer|private.key',line,re.I) else line for line in s.splitlines())

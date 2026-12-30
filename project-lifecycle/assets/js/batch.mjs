@@ -1,3 +1,4 @@
+import { requireCoverage, impact } from './impact.mjs'
 import { contract } from './plan.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -142,6 +143,17 @@ function evidence(run) {
   })
   return ev
 }
+function priorManifest(d, small) {
+  const manifest = 'scripts/manifest.json'
+  return small[manifest] ? json(checked(d, 'original/' + hash(manifest) + '/tree/' + manifest)) : null
+}
+function affected(d, base, files) {
+  const changed = Object.keys(files).filter((p) => files[p] !== base.files[p])
+  const result = impact(changed),
+    prior = priorManifest(d, base.small)
+  if (prior) result.modules = [...new Set([...result.modules, ...impact(changed, prior).modules])].sort()
+  return result
+}
 function finalize(id, run, report) {
   const { d, b } = openBatch(id),
     base = validate(d, b),
@@ -182,9 +194,15 @@ function finalize(id, run, report) {
     )
       fail('targeted evidence required: ' + digest)
     if (level === 'L1') {
-      const ev = evidence(run)
-      if (ev.batch !== id || ev.status !== 'pass' || ev.digest !== digest || ev.mode !== 'unit')
-        fail('targeted run required')
+      const verified = new Set()
+      for (const key of run.split(',')) {
+        const ev = evidence(key)
+        if (ev.batch !== id || ev.status !== 'pass' || ev.digest !== digest || ev.mode !== 'unit')
+          fail('targeted run required')
+        verified.add(ev.mod)
+      }
+      requireCoverage(changed, verified, priorManifest(d, base.small))
+      result.modules = [...verified]
     }
   } else {
     const ev = evidence(run)
@@ -308,16 +326,26 @@ export function batch(action, [id, ...args]) {
     if (!['L2', 'L3'].includes(args[0])) fail('expected L2 or L3')
     const start = validate(d, b)
     if (start.level < 'L2') full(d, args[0], 'upgrade')
-    if (args[0] === 'L3' && !fs.existsSync(path.join(d, 'L3.json'))) save(path.join(d, 'L3.json'), { id })
+    if (args[0] === 'L3' && !fs.existsSync(path.join(d, 'L3.json')))
+      save(path.join(d, 'L3.json'), { id })
   }
   if (!['status', 'extend', 'escalate'].includes(action)) fail('unknown command')
   const base = validate(d, b)
+  const files = inventory(base),
+    digest = fingerprint(files)
+  const level = fs.existsSync(path.join(d, 'L3.json')) ? 'L3' : base.level
+  const draft =
+    level < 'L2'
+      ? { passed: false, summary: '' }
+      : { blockers: null, specialistsPassed: false, reviews: [] }
   return {
     id,
     level: fs.existsSync(path.join(d, 'L3.json')) ? 'L3' : base.level,
     point: base.point,
     files: Object.keys(base.small),
-    digest: fingerprint(inventory(base)),
+    digest,
+    reviewDraft: { id, digest, ...draft },
+    ...(level === 'L1' ? { impact: affected(d, base, files) } : {}),
     closed: fs.existsSync(path.join(d, 'final.json')),
   }
 }

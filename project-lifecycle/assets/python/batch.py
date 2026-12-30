@@ -2,6 +2,7 @@
 from collections import Counter
 import re
 from plan import contract
+from impact import impact, require_coverage
 import time
 from pathlib import Path
 from files import (ROOT, ARCHIVE, checked, digest, require, included, scan, outside,
@@ -101,19 +102,28 @@ def finalize(name,run,report):
     scan(json.dumps(r,ensure_ascii=False).encode(),'review.json')
     proof=d/('evidence-'+unique()+'.json')
     require(r.get('digest')==stamp and r.get('id')==name,'wrong confirmation')
+    require(type(r.get('blockers',0)) is int,'expected integer blocker count')
     if level!='L0':
-        folder=location(run,'runs')
-        ev=read(checked(folder,'result.json'))
-        plan=read(checked(folder,'plan.json'))
-        import sys
-        require(ev['run']==run and ev['digest']==plan['digest'] and ev['mode']==plan['mode'] and ev['python']==sys.version and ev['platform']==sys.platform,'invalid evidence')
-        tests,signature=contract(ev['mode'],ev['mod'])
-        require(tests==plan['tests'] and signature==ev['signature']==plan['signature'],'stale verification plan')
-        require(plan['tests'] and len(plan['tests'])==len(ev['steps']),'missing steps')
-        for t,s in zip(plan['tests'],ev['steps']):
-            require(t['id']==s['name'] and s['exit']==0 and s['ok'] is True and s['passed']==t['count'] and digest(checked(folder,s['log']).read_bytes())==s['logDigest'],'invalid step')
-        require(ev['batch']==name and ev['status']=='pass' and ev['digest']==stamp,'invalid final evidence')
-        require(ev['mode'] in {'L1':['unit'],'L2':['check','verify'],'L3':['verify']}[level],'wrong evidence mode')
+        verified=set()
+        for key in (run.split(',') if level=='L1' else [run]):
+            folder=location(key,'runs')
+            ev=read(checked(folder,'result.json'))
+            plan=read(checked(folder,'plan.json'))
+            import sys
+            require(ev['run']==key and ev['digest']==plan['digest'] and ev['mode']==plan['mode'] and ev['python']==sys.version and ev['platform']==sys.platform,'invalid evidence')
+            tests,signature=contract(ev['mode'],ev['mod'])
+            require(tests==plan['tests'] and signature==ev['signature']==plan['signature'],'stale verification plan')
+            require(plan['tests'] and len(plan['tests'])==len(ev['steps']),'missing steps')
+            for t,s in zip(plan['tests'],ev['steps']):
+                require(t['id']==s['name'] and s['exit']==0 and s['ok'] is True and s['passed']==t['count'] and digest(checked(folder,s['log']).read_bytes())==s['logDigest'],'invalid step')
+            require(ev['batch']==name and ev['status']=='pass' and ev['digest']==stamp,'invalid final evidence')
+            require(ev['mode'] in {'L1':['unit'],'L2':['check','verify'],'L3':['verify']}[level],'wrong evidence mode')
+            verified.add(ev['mod'])
+        if level=='L1':
+            manifest='scripts/manifest.json'
+            prior=read(checked(d,'original/'+digest(manifest)+'/tree/'+manifest)) if small.get(manifest) else None
+            require_coverage(changed,verified,prior)
+            result['modules']=sorted(verified)
     if not n:
         require(r.get('blockers',0)==0 and r.get('passed') is True and r['summary'].strip(),'targeted evidence required')
     else:
@@ -198,4 +208,16 @@ def batch(action,args):
         if level=='L3' and not (d/'L3.json').exists():
             save(d/'L3.json',dict(id=name))
     base,small=validate(d,b)
-    return dict(id=name,level=base['level'],point=base['point'],files=list(small),digest=fingerprint(inventory(base)),closed=(d/'final.json').exists())
+    files=inventory(base)
+    stamp=fingerprint(files)
+    draft=dict(passed=False,summary='') if base['level']<'L2' else dict(blockers=None,specialistsPassed=False,reviews=[])
+    result=dict(id=name,level=base['level'],point=base['point'],files=list(small),digest=stamp,
+                reviewDraft=dict(id=name,digest=stamp,**draft),closed=(d/'final.json').exists())
+    if base['level']=='L1':
+        changed=[p for p in files if files[p]!=base['files'][p]]
+        result['impact']=impact(changed)
+        manifest='scripts/manifest.json'
+        if small.get(manifest):
+            prior=read(checked(d,'original/'+digest(manifest)+'/tree/'+manifest))
+            result['impact']['modules']=sorted(set(result['impact']['modules']+impact(changed,prior)['modules']))
+    return result

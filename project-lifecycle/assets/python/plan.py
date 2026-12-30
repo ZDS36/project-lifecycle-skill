@@ -1,3 +1,4 @@
+from impact import impact
 import json
 import re
 import sys
@@ -5,7 +6,7 @@ from files import CONFIG, ROOT, checked, digest, gather, require, scan
 
 def contract(mode,mod):
     require(mode in ('unit','check','verify'),'invalid mode')
-    inputs={'scripts/manifest.json',*('scripts/'+m+'.py' for m in ('lifecycle','files','batch','navigation','plan'))}
+    inputs={'scripts/manifest.json',*('scripts/'+m+'.py' for m in ('lifecycle','files','batch','navigation','plan','impact'))}
     registered = set(CONFIG.get('testHelpers', []))
     files=set()
     ids=set()
@@ -26,13 +27,9 @@ def contract(mode,mod):
             f=ROOT/p
             if p.endswith('.py') and f.name!='__init__.py' and (f.name.startswith('test') or f.name.endswith('_test.py') or set(f.parts[len(ROOT.parts):-1])&{'test','tests','spec'}):
                 require(p in registered,'undispatched test: '+p)
-    for t in tests:
-        inputs.add(t['file'])
-        inputs.update(t.get('inputs',[]))
-        for row in CONFIG['map']:
-            if row['test']==t['file']:
-                inputs.add(row['file'])
-                inputs.update(row.get('related',[]))
+    selected=[t['file'] for t in tests]
+    inputs.update(selected)
+    inputs.update(impact(selected)['inputs'])
     inputs.update(p for p in ('pyproject.toml','requirements.txt','uv.lock') if (ROOT/p).exists())
     stamps={}
     for p in sorted(inputs):

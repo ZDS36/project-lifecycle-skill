@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · **English**　[![CI](https://github.com/ZDS36/project-lifecycle-skill/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/ZDS36/project-lifecycle-skill/actions/workflows/check.yml) · [Apache-2.0](LICENSE)
 
-**Just type `$project-lifecycle` and describe your goal.** Codex selects a workflow using your request and the project context. Version 1.2.0 keeps all six original commands.
+**Just type `$project-lifecycle` and describe your goal.** Codex selects a workflow using your request and the project context. Version 1.3.0 keeps all six original commands.
 
 ~~~text
 $project-lifecycle Find the gaps in this project's tests. Give me recommendations only.
@@ -49,7 +49,7 @@ Open a new Codex session in your **target project**. Select Project Lifecycle or
 
 | Example prompt | Workflow |
 | --- | --- |
-| `$project-lifecycle Set up a Python project in this empty folder. Start with offline tests.` | Initialize |
+| `$project-lifecycle I want a household ledger I can open in a browser without internet. Prepare the empty folder first.` | Initialize |
 | `$project-lifecycle Integrate these conventions into our existing repo and keep our CI.` | Adopt |
 | `$project-lifecycle Fix the missing final row in CSV exports. Add a regression test.` | Develop |
 | `$project-lifecycle Identify the top release risks. Do not edit files.` | Read-only audit |
@@ -81,6 +81,15 @@ Append your task to the command. Explicit modes respect preview and read-only li
 
 </details>
 
+## What changed in 1.3.0
+
+Describe where you want to use the app in everyday language. You do not need to pick a language or remember a command. Try “My exported statement drops the last payment. Fix it and try again.” Or “Make a fresh copy and check whether price lookup still works.”
+
+- The project runner checks L1 evidence against declared dependencies. Use `impact` for inputs and consumers. `status` supplies a draft with approval left unset. Join multiple run IDs with commas. Review `countChanges` before adjusting counts.
+- Register dependencies in `map[].related` and test `inputs`. Include required data in `source`, `release` and `runtimeRequired`. Mark intentionally source-only resources in `sourceOnly`. Explicitly review data files, additional documents and pages even under a listed directory. Generated navigation pages and standard documents have built-in rules. Inspect code and text for private content. The verification copy receives only basic system and tool settings.
+- Register real test IDs from `tests` or `special` in `business`. Verification distinguishes `framework` from `registered`. On trusted projects, `verify-export` verifies the working tree and a new source copy. `export-clean` only copies and checks files. Review actual assertions and test release artifacts separately.
+- Discovery looks up to four directories deep, examines at most 1,600 entries and lists up to 24 resource candidates. Review ambiguous or mixed applications before onboarding. Preserve existing documentation when merging the verification section.
+
 ## Try it from the terminal
 
 Natural-language routing happens in Codex. The terminal commands keep their original arguments. From this repository root, choose unused destination paths. The first command previews the plan. Only the second applies it.
@@ -95,7 +104,7 @@ node scripts/lifecycle.mjs export-clean ../sample-clean
 
 The demo verification should report `"status":"pass"` and `"passed":3`. Export returns a file count and digest. Run `node scripts/lifecycle.mjs --help` for available commands. Exit code 1 means failed or pending review. Exit code 2 means blocked.
 
-Choose `node`, `js`, `ts`, `python` or `web`. Generated projects run independently of the skill. Python uses Python 3.10+ and `python -B scripts/lifecycle.py verify`. TypeScript requires a local compiler or `PL_TSC` pointing to `tsc.js`. The static site needs no application build.
+Choose `node`, `js`, `ts`, `python` or `web`. Generated projects run independently of the skill. Python uses Python 3.10+ and `python -B scripts/lifecycle.py verify`. TypeScript requires a local compiler or `PL_TSC` pointing to `tsc.js`. Open the static demo directly from disk or run its local preview.
 
 ## How verification works
 

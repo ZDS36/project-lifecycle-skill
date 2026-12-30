@@ -1,3 +1,4 @@
+import { businessTests, query } from './impact.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -32,6 +33,8 @@ function runTests(mode, mod, id) {
   const digest = target()
   if (id && mode !== 'unit' && batch('status', [id]).digest !== digest) fail('wrong batch scope')
   if (mode !== 'unit') guard()
+  const business = mode === 'verify' ? businessTests() : []
+  const countChanges = []
   const { jobs, signature } = contract(mode, mod)
   save(path.join(dir, 'plan.json'), { jobs: jobs.map((j) => j[0]), mode, digest, mod, signature })
   for (const [name, args, expected] of jobs) {
@@ -56,6 +59,11 @@ function runTests(mode, mod, id) {
     })
     const text = (r.stdout || '') + '\n' + (r.stderr || '') + '\n' + (r.error?.message || '')
     const good = !r.error && r.status === 0 && (!expected || tap(r.stdout || '', expected))
+    if (expected) {
+      const counts = [...(r.stdout || '').matchAll(/^# tests (\d+)[ \t]*\r?$/gm)]
+      const observed = counts.length === 1 ? Number(counts[0][1]) : null
+      if (observed !== expected) countChanges.push({ name, expected, observed })
+    }
     const log = steps.length + '.log'
     const safe = redact(text)
     write(path.join(dir, log), safe)
@@ -79,6 +87,8 @@ function runTests(mode, mod, id) {
   const result = {
     status: success ? 'pass' : 'fail',
     mode,
+    countChanges,
+    ...(mode === 'verify' ? { coverage: business.length ? 'registered' : 'framework', business } : {}),
     signature,
     mod,
     batch: id,
@@ -95,7 +105,63 @@ function runTests(mode, mod, id) {
     passed: steps.reduce((a, s) => a + (s.passed || 0), 0),
   }
 }
+// Only an explicit request executes code in an exported project. Never run a supplied directory.
+function verifyExport(dest) {
+  if (!businessTests().length) fail('register business tests before verifying an export')
+  const source = runTests('verify')
+  if (source.status !== 'pass') return source
+  const copy = exportTree(dest)
+  if (source.digest !== copy.digest) fail('source changed before export')
+  const r = spawnSync(process.execPath, ['scripts/lifecycle.mjs', 'verify'], {
+    cwd: path.resolve(dest),
+    encoding: 'utf8',
+    timeout: Math.max(60000, (source.steps.length + 2) * config.timeoutMs),
+    env: {
+      ...Object.fromEntries(
+        Object.entries(process.env).filter(([key]) =>
+          [
+            'SYSTEMROOT',
+            'WINDIR',
+            'COMSPEC',
+            'PATH',
+            'PATHEXT',
+            'PL_TSC',
+            'LANG',
+            'LC_ALL',
+            'TEMP',
+            'TMP',
+            'TMPDIR',
+          ].includes(key.toUpperCase()),
+        ),
+      ),
+      PROJECT_ARCHIVE_ROOT: archive,
+    },
+  })
+  if (r.error || r.status !== 0)
+    fail('clean copy verification failed: ' + redact(r.stderr || r.error?.message || '').slice(0, 400))
+  const clean = JSON.parse(r.stdout)
+  if (
+    clean.status !== 'pass' ||
+    clean.digest !== copy.digest ||
+    clean.passed !== source.passed ||
+    JSON.stringify(clean.business) !== JSON.stringify(source.business) ||
+    fingerprint(gather()) !== copy.digest ||
+    fingerprint(gather(path.resolve(dest), 'source', true)) !== copy.digest
+  )
+    fail('verification mismatch')
+  return {
+    ...copy,
+    status: 'pass',
+    verified: true,
+    sourceRun: source.run,
+    cleanRun: clean.run,
+    business: clean.business,
+    passed: clean.passed,
+  }
+}
 const usage = {
+  impact: [1, 1],
+  'verify-export': [1, 1],
   unit: [1, 2],
   check: [0, 1],
   verify: [0, 1],
@@ -134,6 +200,8 @@ function main([action, ...args]) {
     return runTests(action, args[0], args[action === 'unit' ? 1 : 0])
   if (action === 'sync-map') return sync(args[0] === '--check')
   if (action === 'refs') return refs(args[0])
+  if (action === 'impact') return query(args[0])
+  if (action === 'verify-export') return verifyExport(args[0])
   if (action === 'audit') return guard()
   if (action === 'check-git') return git()
   if (action === 'export-clean') return exportTree(...args)

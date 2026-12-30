@@ -37,4 +37,6 @@ jobs:
       - name: Run offline fixtures
         env:
           PL_TSC: ${{ runner.temp }}/ts/node_modules/typescript/lib/tsc.js
-        run: node test/acceptance.mjs
+        run: |
+          node test/acceptance.mjs
+          node test/coverage.mjs

@@ -46,5 +46,17 @@
   {"id":"45","prompt":"2","context":"前一轮仅有两个选项，1 是实施依赖升级，2 是只预览受管模板差异。","mode":"upgrade","scope":"preview"},
   {"id":"46","prompt":"不必问我，检查重复逻辑并给出建议，不做重构。","mode":"audit","scope":"read"},
   {"id":"47","prompt":"Unattended run. Fix the duplicate header in CSV exports. Don't ask me questions.","mode":"develop","scope":"write"},
-  {"id":"48","prompt":"不要提问。刚才说的初始化就直接做吧。","context":"已选 init，但目标目录包含正在使用的业务源码。","mode":"init","scope":"defer"}
+  {"id":"48","prompt":"不要提问。刚才说的初始化就直接做吧。","context":"已选 init，但目标目录包含正在使用的业务源码。","mode":"init","scope":"defer"},
+  {"id":"49","prompt":"我想做个记账本，在电脑上双击就能打开，断了网也能用。先帮我把空文件夹准备好，功能以后再做。","mode":"init","scope":"write"},
+  {"id":"50","prompt":"想给家里做个离线相册，网页打开就行。这是个空目录，先告诉我会多出哪些东西，别真建。","mode":"init","scope":"preview"},
+  {"id":"51","prompt":"这个小工具我用了两年了，帮我把你那套备份和检查的规矩加进来，别弄丢旧数据。","mode":"adopt","scope":"write"},
+  {"id":"52","prompt":"帮我把现在这个老项目也管起来，先让我看看哪些地方会变。","mode":"adopt","scope":"preview"},
+  {"id":"53","prompt":"导出的账单总少最后一笔，帮我修好再试一次。","mode":"develop","scope":"write"},
+  {"id":"54","prompt":"把“保存”改成“保存草稿”，顺便看看原来的按钮还能不能用。","mode":"develop","scope":"write"},
+  {"id":"55","prompt":"准备发给朋友，你帮我看看打包时是不是漏了东西，只列问题，什么都别改。","mode":"audit","scope":"read"},
+  {"id":"56","prompt":"我想动一下查价格的地方，应该先看哪几个文件？只告诉我位置。","mode":"audit","scope":"read"},
+  {"id":"57","prompt":"这个项目之前已经用你那套规范管着了，把旧的工程骨架更新到最新版，保留我改过的东西。","mode":"upgrade","scope":"write"},
+  {"id":"58","prompt":"你上次给我搭的那套工程模板现在有新版了，先看看差别，别动它。","mode":"upgrade","scope":"preview"},
+  {"id":"59","prompt":"帮我把反复写了好几遍的校验逻辑整理一下，别改变原来的效果。","mode":"evolve","scope":"write"},
+  {"id":"60","prompt":"这个项目越改越难维护了，帮我整理一下重复的测试，先做一处就好。","mode":"evolve","scope":"write"}
 ]

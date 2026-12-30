@@ -3,6 +3,8 @@ sys.dont_write_bytecode=True
 sys.pycache_prefix=__file__+'.unused-cache'
 import hashlib
 from plan import contract
+from impact import query, business_tests
+from pathlib import Path
 import os
 import json
 import re
@@ -23,6 +25,8 @@ def run_tests(mode,mod,ident):
     stamp=target()
     if ident and mode!='unit':
         require(batch('status',[ident])['digest']==stamp,'wrong batch scope')
+    business=business_tests() if mode=='verify' else []
+    changes=[]
     tests,signature=contract(mode,mod)
     if mode!='unit':
         guard()
@@ -47,6 +51,9 @@ def run_tests(mode,mod,ident):
         except subprocess.TimeoutExpired:
             raw,code='timeout',None
         counts=re.findall(r'^Ran (\d+) tests? in ',raw,re.M)
+        observed=int(counts[0]) if len(counts)==1 else None
+        if observed!=t['count']:
+            changes.append(dict(name=t['id'],expected=t['count'],observed=observed))
         passed=code==0 and counts==[str(t['count'])] and raw.rstrip().endswith('\nOK')
         log=f'{len(steps)}.log'
         write(folder/log,redact(raw))
@@ -55,10 +62,36 @@ def run_tests(mode,mod,ident):
         steps.append(dict(name=t['id'],ms=round(1000*(time.monotonic()-start)),exit=code,log=log,logDigest=hashlib.sha256(redact(raw).encode()).hexdigest(),expected=t['count'],passed=t['count'] if passed else 0,ok=passed))
     ok=len(steps)==len(tests) and all(s['ok'] for s in steps) and target()==stamp and contract(mode,mod)[1]==signature
     result=dict(status='pass' if ok else 'fail',mode=mode,signature=signature,mod=mod,batch=ident,run=run,digest=stamp,steps=steps,python=sys.version,platform=sys.platform)
+    result['countChanges']=changes
+    if mode=='verify':
+        result.update(coverage='registered' if business else 'framework',business=business)
     save(folder/'result.json',result)
     return dict(result,steps=[[s['name'],s['ms'],s['ok']] for s in steps],passed=sum(s['passed'] for s in steps))
 
+def verify_export(dest):
+    require(business_tests(),'register business tests before verifying an export')
+    source=run_tests('verify',None,None)
+    if source['status']!='pass':
+        return source
+    copy=export_tree(dest)
+    require(source['digest']==copy['digest'],'source changed before export')
+    clean_env={k:v for k,v in os.environ.items() if k.upper() in (
+        'SYSTEMROOT','WINDIR','COMSPEC','PATH','PATHEXT','LANG','LC_ALL','TEMP','TMP','TMPDIR')}
+    clean_env.update(PROJECT_ARCHIVE_ROOT=str(ARCHIVE),PYTHONUTF8='1',PYTHONNOUSERSITE='1')
+    r=subprocess.run([sys.executable,'-B','scripts/lifecycle.py','verify'],cwd=dest,capture_output=True,
+                     timeout=max(60,(len(source['steps'])+2)*CONFIG['timeoutMs']/1000),
+                     env=clean_env)
+    require(r.returncode==0,'clean copy verification failed: '+redact(r.stderr.decode('utf8','replace'))[:400])
+    clean=json.loads(r.stdout)
+    require(clean['status']=='pass' and clean['digest']==copy['digest'] and clean['passed']==source['passed']
+            and clean['business']==source['business'] and fingerprint(gather())==copy['digest']
+            and fingerprint(gather(Path(dest).resolve(),strict=True))==copy['digest'],'verification mismatch')
+    copy.update(status='pass',verified=True,sourceRun=source['run'],cleanRun=clean['run'],
+                business=clean['business'],passed=clean['passed'])
+    return copy
+
 USAGE = {
+    'impact': (1,1), 'verify-export': (1,1),
     'unit': (1, 2), 'check': (0, 1), 'verify': (0, 1), 'audit': (0, 0),
     'sync-map': (0, 1), 'refs': (1, 1), 'check-git': (0, 0), 'export-clean': (1, 2),
     'before': (2, sys.maxsize), 'extend': (2, sys.maxsize), 'escalate': (2, 2),
@@ -86,6 +119,10 @@ def main(action=None,*args):
         return sync('--check' in args)
     if action=='refs':
         return refs(*args)
+    if action=='impact':
+        return query(*args)
+    if action=='verify-export':
+        return verify_export(*args)
     if action=='audit':
         return guard()
     if action=='check-git':
@@ -97,8 +134,8 @@ def main(action=None,*args):
 if __name__=='__main__':
     try:
         result=main(*sys.argv[1:])
-        print(json.dumps(result,ensure_ascii=False))
+        print(json.dumps(result,ensure_ascii=True))
         sys.exit(0 if result.get('status','pass')=='pass' else 1)
     except Exception as exc:
-        print(json.dumps(dict(status='blocked',reason=redact(str(exc))),ensure_ascii=False),file=sys.stderr)
+        print(json.dumps(dict(status='blocked',reason=redact(str(exc))),ensure_ascii=True),file=sys.stderr)
         sys.exit(2)

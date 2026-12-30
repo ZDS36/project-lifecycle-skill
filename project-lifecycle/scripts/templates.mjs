@@ -2,12 +2,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 const assets = fileURLToPath(new URL('../assets/', import.meta.url))
-export const VERSION = '1.2.0'
+export const VERSION = '1.3.0'
 const stacks = ['node', 'js', 'ts', 'python', 'web']
 function validSegment(part) {
-  return part.length > 0 && part.length <= 255 &&
+  return (
+    part.length > 0 &&
+    part.length <= 255 &&
     !/[. ]$|[<>:"\\|?*\x00-\x1f]/.test(part) &&
     !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/i.test(part)
+  )
 }
 export function validProjectName(name) {
   return typeof name === 'string' && /^[\p{L}\p{N} _.-]{1,90}$/u.test(name) && validSegment(name)
@@ -33,9 +36,7 @@ export function validLock(lock) {
     return false
   return Object.entries(base).every(
     ([key, hash]) =>
-      key.split('/').every(validSegment) &&
-      typeof hash === 'string' &&
-      /^[a-f0-9]{64}$/.test(hash),
+      key.split('/').every(validSegment) && typeof hash === 'string' && /^[a-f0-9]{64}$/.test(hash),
   )
 }
 const ignored = [
@@ -91,6 +92,7 @@ export function templates(stack, name) {
   const test = py ? 'test/test_demo.py' : 'test/demo.test.mjs'
   const guard = py ? 'test/test_repo_guard.py' : 'test/repo-guard.test.mjs'
   const integration = py ? 'test/journey.py' : 'test/journey.mjs'
+  const webInputs = ['src/greeting.js', 'index.html']
   const files = {}
   const add = (p, s) => {
     files[p] = doc(s)
@@ -137,6 +139,7 @@ L2 分查需求回归和异常边界，L3 加查交付可信度。至少一人�
       demo +
       ':1 #greet → ' +
       test +
+      (web ? ' → ' + webInputs.join(', ') : '') +
       '\n<!-- /lifecycle:map -->',
   )
   add(
@@ -146,7 +149,7 @@ L2 分查需求回归和异常边界，L3 加查交付可信度。至少一人�
 
 ${stack} 工程。示例不连接外部服务。配置格式见 config.example.json，本机值不要写入源码。
 环境为 ${py ? 'Python 3.10+' : 'Node.js 22.18+，示例使用原生 ESM'}${ts ? '，TypeScript 编译器预装于 node_modules 或由 PL_TSC 指定 tsc.js' : ''}。
-启动示例 ${web ? 'node scripts/preview.mjs（随机回环地址，按 Ctrl+C 停止）' : py ? 'python -B -c "from src.demo import greet; print(greet(\'Ada\'))"' : 'node --input-type=module -e "import {greet} from \'./' + demo + "';console.log(greet('Ada'))\""}。
+启动示例 ${web ? '双击 index.html 可离线使用，也可运行 node scripts/preview.mjs（随机回环地址，按 Ctrl+C 停止）' : py ? 'python -B -c "from src.demo import greet; print(greet(\'Ada\'))"' : 'node --input-type=module -e "import {greet} from \'./' + demo + "';console.log(greet('Ada'))\""}。
 
 ## 离线验收
 以下从项目根目录执行，脚本不安装依赖。测试只依赖本地环境。全量验证已含基础检查，勿串行重复运行。
@@ -159,6 +162,7 @@ ${cmd} audit
 ${cmd} sync-map --check
 ${cmd} sync-map
 ${cmd} refs greet
+${cmd} impact ${demo}
 ${cmd} screen
 ~~~
 命令成功返回 0，测试失败或待复审返回 1，参数错误或检查被阻断返回 2。sync-map 不带参数会写入地图，仅检查时加 --check。
@@ -176,19 +180,29 @@ ${cmd} export-clean ../clean-source
 ${cmd} export-clean ../runtime-package release
 ${cmd} check-git
 ~~~
-将 BATCH_ID 和 RUN_ID 换为本次输出。批次类别 work、format、maintenance。L0 的 RUN_ID 用短横线。
+将 BATCH_ID 和 RUN_ID 换为本次输出。status 提供未批准的 reviewDraft 和 L1 影响范围，保存到项目外，经真实复核再填写。多个相关单测的 RUN_ID 可用英文逗号连写，无空格。批次类别 work、format、maintenance。L0 的 RUN_ID 用短横线。
 REVIEW_JSON 为项目外的人工或独立审查记录路径。按 status 返回的 id、digest 填入同名字段，L0/L1 加 passed 布尔值和 summary 字符串。
 L2/L3 加 blockers 数量、specialistsPassed 布尔值和 reviews 数组。每项为 reviewer、scope、digest、evidence 和 status，状态 pass 表示该人已通过。脚本只核验结构与摘要，真实身份与证据由主审核实。不能伪造审查。
 可选的 signals 数组记录有证据的 regression、architecture、slow-tests、drift、budget、open-issues、performance。用 unknown 标明趋势数据不全。当前任务范围外的建议留给显式维护。脚本只在有效工作批次到期时返回新筛查结果。
 每个测试入口登记唯一 id、文件与预期断言用例数 count。模块测试的额外依赖在 inputs 登记；运行器还会绑定地图关联文件、测试文件和脚本。动态依赖不明时扩大验证范围，不能只看单测的摘要。
 当 status 为 pending 时只能本地补验。任何失败或受阻都不能宣称全通过。门槛和用例数按 scripts/manifest.json 维护，新增测试要同步登记。
+## 验证业务功能与导出
+维护 scripts/manifest.json。map 中的 related 列出该文件直接依赖的项目相对路径，tests 的 inputs 可补充数据和模块。impact 查询登记的正反向关系，动态加载另查。L1 改动需覆盖所有相关模块。未登记先补图，涉及专项或跨模块行为按风险升级。countChanges 列出模块、预期和观察到的用例数量，核实新增或漏测后再调整。
+将真实入口测试登记到 tests 或 special，把对应 id 加入 business。verify 的 coverage 为 framework 时只有工程验收，registered 表示执行了声明的业务检查，仍需审查断言。业务资源同时登记 source、release 和 runtimeRequired。仅源码需要的配置可列在 sourceOnly，不能用它豁免必需文件。数据资源即使在源码文件夹下也要逐文件核准。私人文件加入排除规则和 .gitignore，不能只信任文件夹。副本复验仅保留基本系统与工具环境。
+以下命令仅在已审查的可信项目、有真实业务测试且目标不存在时运行，会依次验证当前项目、导出源码、在副本中复验并对照摘要。普通 export-clean 只复制与核对文件。发行包另验实际启动路径。
+~~~sh
+${cmd} verify-export ../checked-source
+~~~
 ## 未来上传 GitHub
 1. 确认许可、脱敏清单、CI 和所有必要审查。
 2. 导出全新源码目录，复验并人工检查内容。
 3. 获授权后在纯净目录建仓、核对跟踪范围，提交并推送指定仓库。
 `,
   )
-  add('LICENSE', 'Private project. No public license has been selected. Confirm terms before distribution.')
+  add(
+    'LICENSE',
+    'Private project. No public license has been selected. Confirm terms before distribution.',
+  )
   add('config.example.json', '{"host":"127.0.0.1","port":0,"mode":"offline"}')
   add('.gitignore', ignored.join('\n'))
   add(
@@ -219,20 +233,25 @@ ${
     demo,
     py
       ? 'def greet(name):\n    return "Hello, " + name'
-      : 'export function greet(name' + (ts ? ': string' : '') + '){ return "Hello, " + name }',
+      : web
+        ? "export function greet(name){return globalThis.projectGreeting(name)}\nimport './greeting.js'"
+        : 'export function greet(name' + (ts ? ': string' : '') + '){ return "Hello, " + name }',
   )
   if (ts)
     add(
       'tsconfig.json',
       '{"compilerOptions":{"strict":true,"target":"ES2022","module":"ESNext","rootDir":".","noEmit":true,"skipLibCheck":true,"types":[]},"include":["src/**/*.ts"]}',
     )
+  // Classic script works over file:// and is shared by the ESM test entry.
+  if (web)
+    add('src/greeting.js', 'globalThis.projectGreeting = function (name) { return "Hello, " + name }')
   if (web)
     add(
       'scripts/preview.mjs',
       `import http from 'node:http'
 import fs from 'node:fs'
 const server=http.createServer((req,res)=>{
-  if(!['/','/src/demo.mjs'].includes(req.url)){res.writeHead(404);res.end();return}
+  if(!['/','/src/demo.mjs','/src/greeting.js'].includes(req.url)){res.writeHead(404);res.end();return}
   res.setHeader('Content-Type',req.url==='/'?'text/html':'text/javascript')
   res.end(fs.readFileSync(new URL('..'+(req.url==='/'?'/index.html':req.url),import.meta.url)))
 })
@@ -241,7 +260,7 @@ server.listen(0,'127.0.0.1',()=>console.log('http://127.0.0.1'+':'+server.addres
   if (web)
     add(
       'index.html',
-      '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Local demo</title><button>Greet</button><output></output><script type="module">import {greet} from "./src/demo.mjs";document.querySelector("button").onclick=()=>document.querySelector("output").textContent=greet("Ada")</script></html>',
+      '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Local demo</title><button>Greet</button><output></output><script src="./src/greeting.js"></script><script>document.querySelector("button").onclick=()=>document.querySelector("output").textContent=globalThis.projectGreeting("Ada")</script></html>',
     )
   if (py) {
     add('test/__init__.py', '# Isolate local tests.')
@@ -317,12 +336,15 @@ server.listen(0,'127.0.0.1',()=>console.log('http://127.0.0.1'+':'+server.addres
     ],
     required: [...Object.keys(files), 'scripts/manifest.json'],
     release,
+    business: [],
+    runtimeRequired: web ? webInputs : [],
+    sourceOnly: [],
     releaseRequired: [demo, 'LICENSE', 'config.example.json', ...(web ? ['index.html'] : [])],
     exclude: ignored,
     domains: ['registry.npmjs.org'],
     timeoutMs: 30000,
     anchors: ['离线', '禁止', 'L2', 'L3', 'docs/MAP.md'],
-    map: [{ file: demo, symbol: 'greet', test, topic: '示例' }],
+    map: [{ file: demo, symbol: 'greet', test, topic: '示例', ...(web ? { related: webInputs } : {}) }],
     tests: [
       { id: 'demo', file: test, count: 1 },
       { id: 'guard', file: guard, count: 1 },
