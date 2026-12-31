@@ -25,13 +25,14 @@ node test/repository.mjs
 node test/intents.mjs check
 node test/acceptance.mjs
 node test/coverage.mjs
+node test/archive.mjs
 ~~~
 
 | 环境变量 / Variable | 用途 / Purpose |
 | --- | --- |
 | `PL_PYTHON` | Python 解释器路径，默认 `python` / Python executable |
 | `PL_TSC` | 指向已安装的 `typescript/lib/tsc.js` / Absolute path to the compiler entry point |
-| `PL_ACCEPTANCE` | 项目外已存在的证据目录，默认系统临时目录 / Existing parent directory for isolated fixtures |
+| `PL_ACCEPTANCE` | 项目外已存在的证据目录，优先沿用 PL_TEMP，否则使用系统临时目录 / Existing parent directory for isolated fixtures |
 | `PL_BROWSER` | 可选的本机 Chromium 或 Edge 路径 / Optional browser executable |
 
 网页改动还要运行浏览器测试。安装本地 Playwright 并准备 Chromium 或 Edge。将下列路径替换为验收输出的目录及一个新的证据目录。

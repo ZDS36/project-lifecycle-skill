@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · **English**　[![CI](https://github.com/ZDS36/project-lifecycle-skill/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/ZDS36/project-lifecycle-skill/actions/workflows/check.yml) · [Apache-2.0](LICENSE)
 
-**Just type `$project-lifecycle` and describe your goal.** Codex selects a workflow using your request and the project context. Version 1.3.1 keeps all six original commands.
+**Just type `$project-lifecycle` and describe your goal.** Codex selects a workflow using your request and the project context. Version 1.4.0 keeps all six original commands.
 
 ~~~text
 $project-lifecycle Find the gaps in this project's tests. Give me recommendations only.
@@ -81,7 +81,7 @@ Append your task to the command. Explicit modes respect preview and read-only li
 
 </details>
 
-## Less repeated work in 1.3.1
+## Less repeated work in 1.4.0
 
 For a missing payment, trace the existing exporter and its callers, reproduce the failure in a test and fix the shared cause. Reuse verified information while inputs and conditions hold. Summarize long logs and retain the evidence, risks and gaps.
 
@@ -133,3 +133,5 @@ Updating the global skill leaves existing projects unchanged. Check the generato
 ## License
 
 Copyright 2026 [ZDS36](https://github.com/ZDS36). Licensed under [Apache-2.0](LICENSE). When redistributing modifications, include the license, mark modified files and retain applicable attribution including the [NOTICE](NOTICE) information. Generated projects start with a private license placeholder. The license still applies to redistributed code from this repository.
+
+1.4.0 shares SHA-256 objects within a project. Keep ten ordinary changes plus pinned, failed and latest full baselines. Legacy archives stay intact. Use the project runner’s `space` and `cleanup` for read-only reports and `restore` for a new external directory. Manual mode never reclaims space automatically. Optionally run `node project-lifecycle/scripts/manage.mjs register TARGET` with an absolute path, then `space --all`, or use `space TARGET1 TARGET2` directly. Set `PL_PROJECTS` to override the per-user registry directory.

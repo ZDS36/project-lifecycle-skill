@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const dir = fs.mkdtempSync(path.join(process.env.PL_ACCEPTANCE || os.tmpdir(), 'coverage-'))
+const dir = fs.mkdtempSync(path.join(process.env.PL_ACCEPTANCE || process.env.PL_TEMP || os.tmpdir(), 'coverage-'))
 const generator = fileURLToPath(new URL('../project-lifecycle/scripts/manage.mjs', import.meta.url))
 const at = (...args) => path.join(dir, ...args)
 const write = (p, v) => fs.writeFileSync(p, typeof v === 'string' ? v : JSON.stringify(v, null, 2))

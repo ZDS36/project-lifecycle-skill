@@ -9,7 +9,8 @@ export const fail = (reason) => {
   throw Error(reason)
 }
 export const json = (f) => JSON.parse(fs.readFileSync(f, 'utf8'))
-export const config = json(path.join(root, 'scripts/manifest.json'))
+// Keep the trusted multi-project reader independent of any project's executable code.
+export const config = path.basename(fileURLToPath(new URL('.',import.meta.url)))==='scripts' ? json(path.join(root,'scripts/manifest.json')) : {}
 export const unique = () => randomUUID()
 export const archive = path.resolve(
   root,

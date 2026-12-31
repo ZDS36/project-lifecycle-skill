@@ -13,6 +13,8 @@ import time
 from files import (ARCHIVE,CONFIG,ROOT,checked,export_tree,fingerprint,gather,
                    redact,require,save,unique,write)
 from batch import batch
+import archive
+from files import digest
 from navigation import git,guard,refs,sync
 
 def run_tests(mode,mod,ident):
@@ -33,7 +35,15 @@ def run_tests(mode,mod,ident):
         for p in gather():
             if p.endswith('.py'):
                 compile(checked(ROOT,p).read_bytes(),p,'exec')
-    save(folder/'plan.json',dict(tests=tests,mode=mode,digest=stamp,signature=signature,mod=mod))
+    def register():
+        if ident:
+            require(not batch('status',[ident])['closed'],'batch closed')
+        save(folder/'plan.json',dict(project=digest(str(ROOT)),batch=ident,tests=tests,mode=mode,digest=stamp,signature=signature,mod=mod))
+        return {}
+    if ident:
+        archive.transaction(register)
+    else:
+        register()
     steps=[]
     for t in tests:
         checked(ROOT,t['file'])
@@ -65,7 +75,15 @@ def run_tests(mode,mod,ident):
     result['countChanges']=changes
     if mode=='verify':
         result.update(coverage='registered' if business else 'framework',business=business)
+    if ok:
+        result['scratch']={}
+        for i in range(len(steps)):
+            part=f'scratch-{i}'
+            result['scratch'].update({part+'/'+p:v for p,v in archive.inventory(folder/part).items()})
     save(folder/'result.json',result)
+    if ok:
+        save(folder/'receipt.json',dict(project=digest(str(ROOT)),run=run,hash=digest(checked(folder,'result.json').read_bytes()),plan=digest(checked(folder,'plan.json').read_bytes())))
+    result.pop('scratch',None)
     return dict(result,steps=[[s['name'],s['ms'],s['ok']] for s in steps],passed=sum(s['passed'] for s in steps))
 
 def verify_export(dest):
@@ -91,6 +109,7 @@ def verify_export(dest):
     return copy
 
 USAGE = {
+    'space':(0,0),'cleanup':(0,2),'scratch':(1,1),'done':(2,2),'restore':(2,3),'pin':(1,1),
     'impact': (1,1), 'verify-export': (1,1),
     'unit': (1, 2), 'check': (0, 1), 'verify': (0, 1), 'audit': (0, 0),
     'sync-map': (0, 1), 'refs': (1, 1), 'check-git': (0, 0), 'export-clean': (1, 2),
@@ -106,8 +125,13 @@ def main(action=None,*args):
     require(lo <= len(args) <= hi, 'invalid arguments for '+action+'; see README.md')
     for i, arg in enumerate(args):
         placeholder = action == 'after' and i == 1 and arg == '-'
+        placeholder=placeholder or (action=='status' and arg=='--open') or (action=='restore' and i==2 and arg in ('--before','--after','--original'))
         require(arg.strip() and (not arg.lstrip().startswith('-') or action == 'sync-map' or placeholder),
                 'invalid argument for '+action)
+    if action=='restore' and len(args)==3:
+        require(args[2] in ('--before','--after','--original'),'unknown restore point')
+    if action=='cleanup' and args:
+        require(len(args)==2 and args[0] in ('prepare','apply'),'invalid cleanup')
     if action == 'sync-map':
         require(not args or args == ('--check',), 'expected --check')
     if action == 'before' and args[0] in ('L2','L3'):
@@ -129,7 +153,24 @@ def main(action=None,*args):
         return git()
     if action=='export-clean':
         return export_tree(*args)
-    return batch(action,list(args))
+    if action=='space':
+        return archive.inspect()
+    if action=='cleanup':
+        return archive.transaction(lambda:archive.cleanup(args)) if args else archive.cleanup([])
+    if action in ('status','screen'):
+        return batch(action,list(args))
+    result=archive.transaction(lambda:batch(action,list(args)))
+    if action=='after' and result['status']=='pass' and (result.pop('rotation',None) or CONFIG.get('archive',{}).get('cleanup') in ('auto','confirm') and os.getenv('PL_CLEANUP') in ('auto','confirm')):
+        try:
+            plan=archive.inspect()
+            if plan['count'] or plan['retire']:
+                if plan['mode']=='auto':
+                    archive.transaction(lambda:archive.cleanup(['apply',plan['plan']]))
+                else:
+                    result['cleanup']={k:plan[k] for k in ('mode','plan','count','reclaimable')}
+        except Exception:
+            result['cleanup']='deferred'
+    return result
 
 if __name__=='__main__':
     try:

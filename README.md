@@ -2,7 +2,7 @@
 
 **简体中文** · [English](README.en.md)　[![CI](https://github.com/ZDS36/project-lifecycle-skill/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/ZDS36/project-lifecycle-skill/actions/workflows/check.yml) · [Apache-2.0](LICENSE)
 
-**只记一个名字 `$project-lifecycle`。** 在 Codex 中点名它，再用自己的话说想做什么。1.3.1 会根据目标和项目状态选择处理方式，原来的六个子命令继续可用。
+**只记一个名字 `$project-lifecycle`。** 在 Codex 中点名它，再用自己的话说想做什么。1.4.0 会根据目标和项目状态选择处理方式，原来的六个子命令继续可用。
 
 ~~~text
 $project-lifecycle 我想做个记账本，双击就能打开，没网也能用。先帮我把空文件夹准备好，功能以后再做。
@@ -121,7 +121,7 @@ $project-lifecycle 我想做一个家庭相册，电脑上用浏览器打开，�
 
 全局 Skill 只在点名或选中时调用。项目已有本地规则和脚本后，普通修改可以直接说「把保存按钮的文案改成保存草稿，检查相关断言」。需要完整管理本次变更时再点名 Skill 并描述任务。仅咨询语法或讨论方案时无需初始化项目。
 
-### 1.3.1 怎样减少重复工作
+### 1.4.0 怎样减少重复工作
 
 例如修复账单漏行时，先找现有导出函数和调用方，补上能复现漏行的测试，再修复共同根因。无需另写一套导出器。内容和条件没变时复用已核实的信息，长日志只回显关键证据，保留风险和未验证项。
 
@@ -200,3 +200,5 @@ Modified by example-team — updated the Python test runner.
 ~~~
 
 初始化工具会为新项目生成私有许可占位，项目作者自行选择业务代码的许可。分发包含本仓库代码的内容时，仍应遵守相应许可条款。
+
+1.4.0 按项目复用 SHA-256 内容，默认最近 10 个有效普通批次，最近完整基线、固定版本、未解决失败及旧归档受保护。用项目运行器的 `space`、`cleanup` 只读查询，`restore` 仅恢复到全新外部目录。手动模式不会自动释放空间。可选用 `node project-lifecycle/scripts/manage.mjs register TARGET` 登记绝对路径，`space --all` 查询已登记项目，或 `space TARGET1 TARGET2` 直接查询。索引默认放用户目录的 `.project-lifecycle/projects`，可用 `PL_PROJECTS` 指定。

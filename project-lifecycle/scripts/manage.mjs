@@ -1,3 +1,6 @@
+import { config as policy, excluded, gather, snapshot, fingerprint } from '../assets/js/files.mjs'
+import { inspect, openIds } from '../assets/js/archive.mjs'
+import os from 'node:os'
 import { discover } from './discover.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -28,6 +31,7 @@ function plain(f, directory = false) {
     if (entry.isSymbolicLink() || (entry.isFile() && entry.nlink !== 1)) stop('linked path')
     if (p !== f || directory) {
       if (!entry.isDirectory()) stop('expected directory')
+      if (p === f) return entry
     } else {
       if (!entry.isFile()) stop('expected regular file')
       return entry
@@ -40,11 +44,83 @@ function put(f, data, expected = null) {
   if (expected !== null && (!stat(f) || hash(fs.readFileSync(f)) !== expected)) stop('concurrent change')
   fs.writeFileSync(f, data, { flag: expected === null ? 'wx' : 'w' })
 }
+// Optional local registry. Never import or execute code from registered projects.
+function spaces(register, targets) {
+  const index = path.resolve(
+    process.env.PL_PROJECTS || path.join(os.homedir(), '.project-lifecycle', 'projects'),
+  )
+  function project(p, custom) {
+    if (!p || !path.isAbsolute(p) || !plain(p, true)) stop('absolute project path required')
+    const root = fs.realpathSync(p),
+      lock = path.join(root, 'scripts/lifecycle.lock.json')
+    if (!plain(lock) || !validLock(JSON.parse(read(lock)))) stop('unmanaged project')
+    const archive = path.resolve(
+      root,
+      custom || process.env.PROJECT_ARCHIVE_ROOT || '../_archives/' + path.basename(root),
+    )
+    plain(archive, true)
+    const diff = path.relative(root, archive)
+    if (!diff || (!path.isAbsolute(diff) && diff.split(path.sep)[0] !== '..'))
+      stop('archive must be external')
+    return { root, archive }
+  }
+  if (register) {
+    if (targets.length !== 1) stop('register TARGET')
+    const row = project(targets[0])
+    plain(index, true)
+    const f = path.join(index, hash(row.root) + '-record.json')
+    if (!plain(f)) put(f, JSON.stringify(row))
+    else if (read(f) !== JSON.stringify(row)) stop('registry mismatch')
+    return row
+  }
+  if (!targets.length) stop('space TARGET... | --all')
+  const rows =
+    targets[0] === '--all' && targets.length === 1
+      ? plain(index, true)
+        ? fs
+            .readdirSync(index)
+            .filter((n) => /^[a-f0-9]{64}-record\.json$/.test(n))
+            .map((n) => {
+              try {
+                const f = path.join(index, n)
+                plain(f)
+                const row = JSON.parse(read(f))
+                if (n !== hash(row.root) + '-record.json' || !path.isAbsolute(row.archive))
+                  stop('invalid registry')
+                return row
+              } catch (e) {
+                return { entry: n, blocked: e.message }
+              }
+            })
+        : []
+      : targets.map((root) => ({ root }))
+  const seen = new Set()
+  const projects = rows.map((row) => {
+    if (row.blocked) return row
+    try {
+      const { root, archive } = project(row.root, row.archive)
+      const f = path.join(root, 'scripts/manifest.json')
+      plain(f)
+      if (seen.has(root)) return { project: root, archive, duplicate: true }
+      seen.add(root)
+      return inspect(root, archive, JSON.parse(read(f)).archive || {})
+    } catch (e) {
+      return { project: row.root, blocked: e.message }
+    }
+  })
+  const totals = {}
+  for (const key of ['bytes', 'temp', 'saved', 'reclaimable', 'ordinary'])
+    totals[key] = projects.reduce((n, p) => n + (p[key] || 0), 0)
+  return { projects, totals, incomplete: projects.some((row) => row.blocked) }
+}
 function plan([action, target, stack, ...options]) {
+  if (action === 'space' || action === 'register')
+    return { ...spaces(action === 'register', [target, stack, ...options].filter(Boolean)), conflicts: [] }
   if (['-h', '--help'].includes(action) && target === undefined)
     return {
       version: VERSION,
-      usage: 'manage.mjs init|adopt|upgrade|audit TARGET STACK [--apply]',
+      usage:
+        'manage.mjs init|adopt|upgrade|audit TARGET STACK [--apply] | register TARGET | space TARGET... | space --all',
       stacks: ['node', 'js', 'ts', 'python', 'web', 'auto'],
       default: 'preview',
       audit: 'read-only',
@@ -79,8 +155,7 @@ function plan([action, target, stack, ...options]) {
   )
     stop('unknown or newer template version; refusing downgrade')
   const discovery = exists && !saved ? discover(root) : null
-  const guess =
-    discovery?.stacks.length === 1 && discovery.stacks[0] !== 'other' ? discovery.stacks[0] : null
+  const guess = discovery?.stacks.length === 1 && discovery.stacks[0] !== 'other' ? discovery.stacks[0] : null
   const explicit = stack && stack !== 'auto'
   const uncertain =
     !explicit &&
@@ -110,6 +185,38 @@ function plan([action, target, stack, ...options]) {
   const name = saved?.name || path.basename(root)
   if (!validProjectName(name)) stop('invalid project name')
   const files = templates(type, name)
+  const templateManifest = hash(files['scripts/manifest.json'])
+  if (
+    saved &&
+    plain(path.join(root, 'AGENTS.md')) &&
+    read(path.join(root, 'AGENTS.md')).includes('批量删除') &&
+    !files['AGENTS.md'].includes('批量删除')
+  ) {
+    files['AGENTS.md'] = files['AGENTS.md'].replace('归档默认手动清理。', '禁止批量删除。归档默认手动清理。')
+  }
+  // Adopt only explicitly reviewed extra files. Never infer permission from discovery.
+  if (action === 'adopt' && !saved && process.env.PL_ADOPT_FILES) {
+    const scope = process.env.PL_ADOPT_FILES
+    const diff = path.relative(root, scope)
+    if (
+      !path.isAbsolute(scope) ||
+      (!path.isAbsolute(diff) && diff.split(path.sep)[0] !== '..') ||
+      !plain(scope)
+    )
+      stop('external allowlist required')
+    const extra = JSON.parse(read(scope)),
+      cfg = JSON.parse(files['scripts/manifest.json'])
+    if (!Array.isArray(extra) || !extra.length) stop('expected exact source paths')
+    Object.assign(policy, cfg)
+    for (const p of extra) {
+      if (excluded(p) || !plain(path.join(root, p))) stop('invalid source allowlist entry')
+    }
+    cfg.source = [...new Set([...cfg.source, ...extra])]
+    cfg.sourceOnly = [
+      ...new Set([...cfg.sourceOnly, ...extra.filter((p) => !/\.[cm]?[jt]sx?$|\.py$/i.test(p))]),
+    ]
+    files['scripts/manifest.json'] = JSON.stringify(cfg, null, 2) + '\n'
+  }
   const base = { ...saved?.base },
     changes = [],
     conflicts = [],
@@ -151,6 +258,13 @@ function plan([action, target, stack, ...options]) {
     applied: false,
     verified: false,
   }
+  if (action === 'upgrade' && changes.length) {
+    const a = path.resolve(root, process.env.PROJECT_ARCHIVE_ROOT || '../_archives/' + path.basename(root))
+    plain(a, true)
+    const unclosed = openIds(a, hash(fs.realpathSync(root))).open
+    if (unclosed.length)
+      return { ...result, open: unclosed, conflicts: [...conflicts, 'open batches'], critical: true }
+  }
   if (action === 'audit' || !options.includes('--apply') || result.critical) return result
   if (!changes.length && (conflicts.length || (saved && saved.version === VERSION))) return result
   const archive = path.resolve(
@@ -159,26 +273,45 @@ function plan([action, target, stack, ...options]) {
   )
   plain(archive, true)
   const rel = path.relative(root, archive)
-  if (!rel || (!path.isAbsolute(rel) && rel.split(path.sep)[0] !== '..'))
-    stop('archive must be external')
+  if (!rel || (!path.isAbsolute(rel) && rel.split(path.sep)[0] !== '..')) stop('archive must be external')
   const d = path.join(archive, 'migration', randomUUID())
-  const rec = { ...result, base, version: VERSION, changes }
+  // Pin a self-contained baseline before changing the first file. Use trusted reader code.
+  let baseline
+  if (action !== 'init') {
+    const manifest = path.join(root, 'scripts/manifest.json')
+    const template = JSON.parse(files['scripts/manifest.json'])
+    const old = saved && plain(manifest) ? JSON.parse(read(manifest)) : null
+    Object.assign(policy, old || template, {
+      required: old?.required || [],
+      runtimeRequired: old?.runtimeRequired || [],
+      exclude: [...new Set([...template.exclude, ...(old?.exclude || [])])],
+    })
+    const inventory = () => gather(root, 'source', false, true)
+    const paths = inventory()
+    for (const { p, old } of changes) if (old && paths[p] !== old) stop('missing migration input: ' + p)
+    snapshot(path.join(d, 'before'), paths, root)
+    const digest = fingerprint(paths)
+    if (digest !== fingerprint(inventory())) stop('unstable migration baseline')
+    baseline = { files: paths, digest }
+  }
+  const rec = {
+    ...result,
+    project: hash(exists ? fs.realpathSync(root) : root),
+    baseline,
+    base,
+    version: VERSION,
+    changes,
+  }
   put(path.join(d, 'plan.json'), JSON.stringify(rec, null, 2))
   if (previous) put(path.join(d, 'old-lock.json'), previous)
-  for (const { p, old } of changes)
-    if (old) {
-      const data = fs.readFileSync(path.join(root, p)),
-        copy = path.join(d, 'before', p)
-      if (hash(data) !== old) stop('change before backup')
-      put(copy, data)
-      if (hash(fs.readFileSync(copy)) !== old) stop('backup mismatch')
-    }
   const lock = { format: 1, version: VERSION, stack: type, name, base }
   for (const { p, old } of changes) {
     const f = path.join(root, p)
     put(f, files[p], old)
     if (hash(fs.readFileSync(f)) !== base[p]) stop('write mismatch')
   }
+  // Extra adoption paths belong to the project. Preserve the pristine template for later three-way comparisons.
+  if (!saved && action === 'adopt') lock.base['scripts/manifest.json'] = templateManifest
   if (!conflicts.length || !saved) {
     const next = JSON.stringify(lock, null, 2) + '\n'
     if (next !== previous) put(meta, next, previous ? hash(previous) : null)

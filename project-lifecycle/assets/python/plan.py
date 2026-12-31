@@ -6,7 +6,7 @@ from files import CONFIG, ROOT, checked, digest, gather, require, scan
 
 def contract(mode,mod):
     require(mode in ('unit','check','verify'),'invalid mode')
-    inputs={'scripts/manifest.json',*('scripts/'+m+'.py' for m in ('lifecycle','files','batch','navigation','plan','impact'))}
+    inputs={'scripts/manifest.json',*('scripts/'+m+'.py' for m in ('lifecycle','files','batch','navigation','plan','impact','archive'))}
     registered = set(CONFIG.get('testHelpers', []))
     files=set()
     ids=set()

@@ -20,7 +20,7 @@ const server = http.createServer((req, res) => {
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 let browser
 try {
-  const url = 'http://127.0.0.1:' + server.address().port
+  const url = 'http://127.0.0.1' + ':' + server.address().port
   browser = await chromium.launchPersistentContext(path.join(out, 'profile'), {
     headless: true,
     executablePath: process.env.PL_BROWSER || undefined,

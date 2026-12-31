@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 const assets = fileURLToPath(new URL('../assets/', import.meta.url))
-export const VERSION = '1.3.1'
+export const VERSION = '1.4.0'
 const stacks = ['node', 'js', 'ts', 'python', 'web']
 function validSegment(part) {
   return (
@@ -107,7 +107,8 @@ export function templates(stack, name) {
 # 基线
 ${name} · ${stack} · 模板 ${VERSION}。仅按明确要求写交接。
 # 安全
-离线验证限虚构数据、独立临时目录、随机回环端口。禁止真实账号、生产服务、密钥外发、批量删除及未授权发布。
+离线验证限虚构数据、独立临时目录、随机回环端口。禁止真实账号、生产服务、密钥外发及未授权发布。一次性文件放项目外批次临时区，保留失败和引用证据。
+归档默认手动清理。仅在全局、项目与本次授权均允许时按核验清单处理受管文件。禁止绕过删除限制。
 # 验收
 写前按 [README](README.md#离线验收) 建批备份。L0 文案自查，L1 局部由主 Agent 定向验收。
 跨模块行为或重大重构 L2 至少 2 位独立只读子 Agent。权限、隔离、关键并发与状态转换、恢复、不可逆迁移或正式发布 L3 至少 3 位。按最高风险升档，先补拍快照。审查不足只能待复审。
@@ -166,12 +167,14 @@ ${cmd} impact ${demo}
 ${cmd} screen
 ~~~
 命令成功返回 0，测试失败或待复审返回 1，参数错误或检查被阻断返回 2。sync-map 不带参数会写入地图，仅检查时加 --check。
-变更前选一种备份。L0/L1 首次写入每个文件前保存原件，新增路径也登记。L2/L3 直接全量。归档默认位于 ../_archives/项目名，可设置 PROJECT_ARCHIVE_ROOT。每次运行使用独立目录，保留证据。
+变更前选一种备份。L0/L1 首次写入每个文件前保存原件，新增路径也登记。L2/L3 直接全量。归档默认位于 ../_archives/项目名，可设置 PROJECT_ARCHIVE_ROOT。同目标未交付时复用批次。普通改动默认留最近 10 批，不按时间过期。
 ~~~sh
 ${cmd} before L1 work ${demo}
 ${cmd} extend BATCH_ID ${test}
 ${cmd} unit demo BATCH_ID
-${cmd} escalate BATCH_ID L3
+~~~
+升档用 ${cmd} escalate BATCH_ID L3 补拍并沿用编号。直接从高风险起步才运行下一条 before。
+~~~sh
 ${cmd} before L3 work
 ${cmd} status BATCH_ID
 ${cmd} verify BATCH_ID
@@ -186,6 +189,11 @@ L2/L3 加 blockers 数量、specialistsPassed 布尔值和 reviews 数组。每�
 可选的 signals 数组记录有证据的 regression、architecture、slow-tests、drift、budget、open-issues、performance。用 unknown 标明趋势数据不全。当前任务范围外的建议留给显式维护。脚本只在有效工作批次到期时返回新筛查结果。
 每个测试入口登记唯一 id、文件与预期断言用例数 count。模块测试的额外依赖在 inputs 登记；运行器还会绑定地图关联文件、测试文件和脚本。动态依赖不明时扩大验证范围，不能只看单测的摘要。
 当 status 为 pending 时只能本地补验。任何失败或受阻都不能宣称全通过。门槛和用例数按 scripts/manifest.json 维护，新增测试要同步登记。
+## 归档（沿用上面的运行器前缀）
+- status --open 查未完成编号。scratch BATCH_ID 分配独立目录，有后台占用时在该工作或测试步骤目录留 .pl-active，未退出不授权处理。停用后 done BATCH_ID 目录末段 登记一次性文件。正式回归放 test。审查 JSON 可用 attachments 数组列出批次内 scratch/ 或归档内 runs/ 相对文件路径，resolved 列已核实解决的失败运行编号。pin 为 true 时同时保存验收后内容（局部批次仅记录登记路径），正式发布 release 必须 L3。pin BATCH_ID 只固定已存的恢复点。
+- space 查大小（字节）与去重。cleanup 只预览，archive.keep 可改数量。归档、保护与证据保留，清理只涉及已封存且不再引用的内容及成功任务登记的临时文件。未完成、失败、异常和未知文件保留。
+- 默认手动。全局、项目规则与授权均允许时才可同时设置清单 archive.cleanup 和当次 PL_CLEANUP 为 confirm 或 auto。confirm 须出示清单获准后 cleanup apply PLAN，双 auto 才可在 after 自动处理。手动模式须明确同意放弃对应恢复点和隔离文件后才用 cleanup prepare PLAN，仅按其返回的独立目录内新路径手动处理，禁止照预览原路径删除。不得绕过删除限制。
+- restore BATCH_ID 全新外部目录 默认恢复改前或升档补拍，--original 取逐文件原件，--after 取完整终版。新增路径只列出。已轮换仅保留历史。中断锁须先核对进程与记录，不自动解锁。
 ## 验证业务功能与导出
 维护 scripts/manifest.json。map 中的 related 列出该文件直接依赖的项目相对路径，tests 的 inputs 可补充数据和模块。impact 查询登记的正反向关系，动态加载另查。L1 改动需覆盖所有相关模块。未登记先补图，涉及专项或跨模块行为按风险升级。countChanges 列出模块、预期和观察到的用例数量，核实新增或漏测后再调整。
 将真实入口测试登记到 tests 或 special，把对应 id 加入 business。verify 的 coverage 为 framework 时只有工程验收，registered 表示执行了声明的业务检查，仍需审查断言。业务资源同时登记 source、release 和 runtimeRequired。仅源码需要的配置可列在 sourceOnly，不能用它豁免必需文件。数据资源即使在源码文件夹下也要逐文件核准。私人文件加入排除规则和 .gitignore，不能只信任文件夹。副本复验仅保留基本系统与工具环境。

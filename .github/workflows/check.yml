@@ -40,3 +40,4 @@ jobs:
         run: |
           node test/acceptance.mjs
           node test/coverage.mjs
+          node test/archive.mjs

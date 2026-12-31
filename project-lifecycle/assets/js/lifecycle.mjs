@@ -1,3 +1,4 @@
+import { inspect, transaction, cleanup, inventory } from './archive.mjs'
 import { businessTests, query } from './impact.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -29,6 +30,7 @@ function runTests(mode, mod, id) {
     env = { ...process.env }
   if (mode === 'unit' && (!mod || config.tests.filter((t) => t.id === mod).length !== 1))
     fail('module required')
+
   const target = () => (id && mode === 'unit' ? batch('status', [id]).digest : fingerprint(gather()))
   const digest = target()
   if (id && mode !== 'unit' && batch('status', [id]).digest !== digest) fail('wrong batch scope')
@@ -36,7 +38,22 @@ function runTests(mode, mod, id) {
   const business = mode === 'verify' ? businessTests() : []
   const countChanges = []
   const { jobs, signature } = contract(mode, mod)
-  save(path.join(dir, 'plan.json'), { jobs: jobs.map((j) => j[0]), mode, digest, mod, signature })
+  const start = () =>
+    save(path.join(dir, 'plan.json'), {
+      project: hash(root),
+      batch: id || null,
+      jobs: jobs.map((j) => j[0]),
+      mode,
+      digest,
+      mod,
+      signature,
+    })
+  if (id)
+    transaction(() => {
+      if (batch('status', [id]).closed) fail('batch closed')
+      start()
+    })
+  else start()
   for (const [name, args, expected] of jobs) {
     const start = Date.now(),
       tmp = path.join(dir, 'scratch-' + steps.length)
@@ -91,14 +108,30 @@ function runTests(mode, mod, id) {
     ...(mode === 'verify' ? { coverage: business.length ? 'registered' : 'framework', business } : {}),
     signature,
     mod,
-    batch: id,
+    batch: id || null,
     run,
     digest,
     steps,
     node: process.version,
     platform: process.platform,
   }
+  if (success) {
+    result.scratch = {}
+    for (const i of steps.keys()) {
+      const part = 'scratch-' + i
+      for (const [name, sha] of Object.entries(inventory(path.join(dir, part))))
+        result.scratch[part + '/' + name] = sha
+    }
+  }
   save(path.join(dir, 'result.json'), result)
+  if (success)
+    save(path.join(dir, 'receipt.json'), {
+      project: hash(root),
+      run,
+      hash: hash(fs.readFileSync(checked(dir, 'result.json'))),
+      plan: hash(fs.readFileSync(checked(dir, 'plan.json'))),
+    })
+  delete result.scratch
   return {
     ...result,
     steps: steps.map((s) => [s.name, s.ms, s.pass]),
@@ -176,6 +209,12 @@ const usage = {
   status: [1, 1],
   after: [3, 3],
   screen: [0, 0],
+  space: [0, 0],
+  cleanup: [0, 2],
+  pin: [1, 1],
+  scratch: [1, 1],
+  done: [2, 2],
+  restore: [2, 3],
 }
 function main([action, ...args]) {
   if (['--help', '-h'].includes(action) && !args.length)
@@ -190,8 +229,12 @@ function main([action, ...args]) {
         !a.trim() ||
         (a.trim().startsWith('-') &&
           action !== 'sync-map' &&
+          !(action === 'status' && a === '--open') &&
+          !(action === 'restore' && i === 2 && ['--before', '--after', '--original'].includes(a)) &&
           !(action === 'after' && i === 1 && a === '-')),
     ) ||
+    (action === 'restore' && args.length === 3 && !['--before', '--after', '--original'].includes(args[2])) ||
+    (action === 'cleanup' && args.length && (!['apply', 'prepare'].includes(args[0]) || args.length !== 2)) ||
     (action === 'sync-map' && args.length && args[0] !== '--check') ||
     (action === 'before' && ['L2', 'L3'].includes(args[0]) && args.length !== 2)
   )
@@ -205,7 +248,29 @@ function main([action, ...args]) {
   if (action === 'audit') return guard()
   if (action === 'check-git') return git()
   if (action === 'export-clean') return exportTree(...args)
-  return batch(action, args)
+  if (action === 'space') return inspect()
+  if (action === 'cleanup') return args.length ? transaction(() => cleanup(args)) : cleanup([])
+  if (['status', 'screen'].includes(action)) return batch(action, args)
+  const result = transaction(() => batch(action, args))
+  if (
+    action === 'after' &&
+    result.status === 'pass' &&
+    (result.rotation ||
+      (['auto', 'confirm'].includes(config.archive?.cleanup) &&
+        ['auto', 'confirm'].includes(process.env.PL_CLEANUP)))
+  ) {
+    delete result.rotation
+    try {
+      const p = inspect()
+      if (p.count || p.retire.length) {
+        if (p.mode === 'auto') transaction(() => cleanup(['apply', p.plan]))
+        else result.cleanup = { mode: p.mode, plan: p.plan, count: p.count, reclaimable: p.reclaimable }
+      }
+    } catch {
+      result.cleanup = 'deferred'
+    }
+  }
+  return result
 }
 try {
   const result = main(process.argv.slice(2))

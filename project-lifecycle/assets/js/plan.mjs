@@ -12,6 +12,7 @@ export function contract(mode, mod) {
     'scripts/files.mjs',
     'scripts/navigation.mjs',
     'scripts/batch.mjs',
+    'scripts/archive.mjs',
     'scripts/impact.mjs',
   ])
   const registered = new Set(config.testHelpers || [])

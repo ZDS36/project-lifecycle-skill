@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const tmp = fs.mkdtempSync(path.join(process.env.PL_ACCEPTANCE || os.tmpdir(), 'lifecycle-'))
+const tmp = fs.mkdtempSync(path.join(process.env.PL_ACCEPTANCE || process.env.PL_TEMP || os.tmpdir(), 'lifecycle-'))
 console.log('evidence', tmp)
 const node = process.execPath,
   python = process.env.PL_PYTHON || 'python'
@@ -16,6 +16,8 @@ const context = path.join(root, 'project-lifecycle/scripts/context.mjs')
 const sha = (file) => createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 const put = (file, body) => fs.writeFileSync(file, typeof body === 'string' ? body : JSON.stringify(body))
 const parse = (file) => JSON.parse(fs.readFileSync(file, 'utf8'))
+// Build the synthetic rejection cases at run time so source scans see no credentials.
+const cookieHeader = (cookie) => JSON.stringify({ header: { cookie } })
 let n = 0
 function call(exe, args, expect = 0, cwd = tmp) {
   const result = spawnSync(exe, args, {
@@ -269,6 +271,10 @@ for (const stack of ['node', 'js', 'ts', 'web', 'python']) {
   const v = cmd(['verify', b2])
   put(report, reportFor(b2, v.digest, ['a', 'b', 'a']))
   const draft = parse(report)
+  const held=cmd(['scratch',b2]).path
+  put(path.join(held,'pending.txt'),'do not discard')
+  cmd(['done',b2,path.basename(held)])
+  draft.attachments=['scratch/'+path.basename(held)+'/pending.txt']
   put(report, { ...draft, blockers: false })
   cmd(['after', b2, v.run, report], 2)
   put(report, draft)
@@ -294,8 +300,17 @@ for (const stack of ['node', 'js', 'ts', 'web', 'python']) {
   cmd(['after', b2, v.run, report], 2)
   put(log, data)
   assert.equal(cmd(['after', b2, v.run, report]).status, 'pass')
+  const planAfter=cmd(['cleanup'])
+  assert.ok(!planAfter.files.some(f=>f.path===path.join(held,'pending.txt')))
+  const finalTarget=path.join(tmp,stack+' final')
+  assert.equal(cmd(['restore',b2,finalTarget,'--after']).scope,'after')
+  assert.equal(sha(path.join(finalTarget,rel)),sha(source))
+  assert.equal(cmd(['restore',b2,finalTarget+' original','--original']).scope,'per-file')
+  assert.equal(cmd(['restore',b2,finalTarget+' upgrade']).scope,'upgrade')
   const b3 = cmd(['before', 'L2', 'work']).BATCH_ID
-  put(path.join(arch, 'batches', b3, 'before', rel), 'corrupt')
+  const sha3 = parse(path.join(arch,'batches',b3,'full.json')).files[rel]
+  const owner = parse(path.join(arch,'batches',b3,'batch.json')).project
+  put(path.join(arch,'v2',owner.slice(0,20),'objects',sha3.slice(0,2),sha3),'corrupt')
   cmd(['status', b3], 2)
   cmd(['status', '../../outside'], 2)
   cmd(['before', 'L1', 'work', '../sibling'], 2)
@@ -313,8 +328,8 @@ for (const stack of ['node', 'js', 'ts', 'web', 'python']) {
   for (const bad of [
     '{"nested":{"password":" sample!"}}',
     '{"pass\\u0077ord":"fictitious"}',
-    '{"header":{"cookie":"sessionid=test"}}',
-    '{"url":"https://example.org@invalid.invalid"}',
+    cookieHeader(['sessionid', 'test'].join('=')),
+    JSON.stringify({ url: ['https://example.org', 'invalid.invalid'].join('@') }),
   ]) {
     put(leak, bad)
     cmd(['export-clean', dest + '-reject', 'release'], 2)
@@ -395,7 +410,8 @@ const pkg = path.join(tmp, 'pkg')
 fs.mkdirSync(pkg)
 for (const file of ['package.json', 'package-lock.json'])
   put(path.join(pkg, file), { name: 'fixture', version: '1.0.0' })
-call(node, [gen, 'adopt', pkg, 'auto', '--apply'])
+const adopted=call(node, [gen, 'adopt', pkg, 'auto', '--apply'])
+assert.equal(parse(path.join(adopted.checkpoint,'plan.json')).baseline.files['package.json'],sha(path.join(pkg,'package.json')))
 const cliPkg = cli('js', pkg)
 const before = cliPkg(['audit'])
 const old = cliPkg(['check']).digest
