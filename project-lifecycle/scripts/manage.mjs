@@ -44,6 +44,29 @@ function put(f, data, expected = null) {
   if (expected !== null && (!stat(f) || hash(fs.readFileSync(f)) !== expected)) stop('concurrent change')
   fs.writeFileSync(f, data, { flag: expected === null ? 'wx' : 'w' })
 }
+// Match Python's Path.resolve() on Windows, including 8.3 ancestors of a new project.
+function nativePath(p) {
+  let parent = p
+  while (!stat(parent)) {
+    if (parent === path.dirname(parent)) stop('missing project volume')
+    parent = path.dirname(parent)
+  }
+  return path.resolve(fs.realpathSync.native(parent), path.relative(parent, p))
+}
+function runnerRoot(p, stack) {
+  if (process.platform === 'win32' && stack === 'python') return nativePath(p)
+  return stat(p) ? fs.realpathSync(p) : p
+}
+function externalArchive(root, archive) {
+  plain(archive, true)
+  const project = nativePath(root)
+  const base = nativePath(archive)
+  const diff = path.relative(project, base)
+  if (!diff || (!path.isAbsolute(diff) && diff.split(path.sep)[0] !== '..'))
+    stop('archive must be external')
+  const child = path.relative(base, project).split(path.sep)[0].toLowerCase()
+  if (['migration', 'batches', 'runs', 'v2'].includes(child)) stop('project overlaps archive storage')
+}
 // Optional local registry. Never import or execute code from registered projects.
 function spaces(register, targets) {
   const index = path.resolve(
@@ -51,17 +74,15 @@ function spaces(register, targets) {
   )
   function project(p, custom) {
     if (!p || !path.isAbsolute(p) || !plain(p, true)) stop('absolute project path required')
-    const root = fs.realpathSync(p),
-      lock = path.join(root, 'scripts/lifecycle.lock.json')
-    if (!plain(lock) || !validLock(JSON.parse(read(lock)))) stop('unmanaged project')
+    const lock = path.join(p, 'scripts/lifecycle.lock.json')
+    const saved = plain(lock) && JSON.parse(read(lock))
+    if (!validLock(saved)) stop('unmanaged project')
+    const root = runnerRoot(p, saved.stack)
     const archive = path.resolve(
       root,
       custom || process.env.PROJECT_ARCHIVE_ROOT || '../_archives/' + path.basename(root),
     )
-    plain(archive, true)
-    const diff = path.relative(root, archive)
-    if (!diff || (!path.isAbsolute(diff) && diff.split(path.sep)[0] !== '..'))
-      stop('archive must be external')
+    externalArchive(root, archive)
     return { root, archive }
   }
   if (register) {
@@ -258,22 +279,20 @@ function plan([action, target, stack, ...options]) {
     applied: false,
     verified: false,
   }
+  const ownerRoot = runnerRoot(root, type)
+  const archive = path.resolve(
+    ownerRoot,
+    process.env.PROJECT_ARCHIVE_ROOT || '../_archives/' + path.basename(ownerRoot),
+  )
   if (action === 'upgrade' && changes.length) {
-    const a = path.resolve(root, process.env.PROJECT_ARCHIVE_ROOT || '../_archives/' + path.basename(root))
-    plain(a, true)
-    const unclosed = openIds(a, hash(fs.realpathSync(root))).open
+    externalArchive(root, archive)
+    const unclosed = openIds(archive, hash(ownerRoot)).open
     if (unclosed.length)
       return { ...result, open: unclosed, conflicts: [...conflicts, 'open batches'], critical: true }
   }
   if (action === 'audit' || !options.includes('--apply') || result.critical) return result
   if (!changes.length && (conflicts.length || (saved && saved.version === VERSION))) return result
-  const archive = path.resolve(
-    root,
-    process.env.PROJECT_ARCHIVE_ROOT || '../_archives/' + path.basename(root),
-  )
-  plain(archive, true)
-  const rel = path.relative(root, archive)
-  if (!rel || (!path.isAbsolute(rel) && rel.split(path.sep)[0] !== '..')) stop('archive must be external')
+  externalArchive(root, archive)
   const d = path.join(archive, 'migration', randomUUID())
   // Pin a self-contained baseline before changing the first file. Use trusted reader code.
   let baseline
@@ -296,7 +315,7 @@ function plan([action, target, stack, ...options]) {
   }
   const rec = {
     ...result,
-    project: hash(exists ? fs.realpathSync(root) : root),
+    project: hash(ownerRoot),
     baseline,
     base,
     version: VERSION,

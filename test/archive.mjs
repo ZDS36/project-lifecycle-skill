@@ -36,8 +36,8 @@ const manage = (...args) => run(tmp, [process.execPath, gen, ...args])
 for (const stack of ['node', 'python']) {
   const root = path.join(tmp, '工程 ' + stack)
   const arch = path.join(tmp, '_archives', path.basename(root))
-  manage('init', root, stack, '--apply')
-  manage('register', root)
+  const initial = manage('init', root, stack, '--apply')
+  const registered = manage('register', root)
   const runner =
     stack === 'node'
       ? [process.execPath, 'scripts/lifecycle.mjs']
@@ -101,7 +101,17 @@ for (const stack of ['node', 'python']) {
   const confirm = cmd(['cleanup'], 0, { PL_CLEANUP: 'confirm' })
   assert.equal(confirm.mode, 'confirm')
   assert.equal(cmd(['cleanup']).mode, 'manual')
-  assert.equal(manage('space', root).projects[0].plan, cmd(['cleanup']).plan)
+  const managed = manage('space', root).projects[0]
+  assert.equal(managed.plan, cmd(['cleanup']).plan)
+  assert.equal(managed.project, plan.project)
+  assert.equal(registered.root, plan.project)
+  assert.equal(registered.archive, plan.archive)
+  assert.equal(
+    read(path.join(initial.checkpoint, 'plan.json')).project,
+    createHash('sha256').update(plan.project).digest('hex'),
+  )
+  const nested = { PROJECT_ARCHIVE_ROOT: path.join(root, 'nested') }
+  assert.ok(run(tmp, [process.execPath, gen, 'space', root], 0, nested).incomplete)
   write(path.join(scratch, 'probe.txt'), 'changed')
   assert.notEqual(cmd(['cleanup'], 0, { PL_CLEANUP: 'confirm' }).plan, confirm.plan)
   write(path.join(scratch, 'probe.txt'), 'isolated')
@@ -206,6 +216,12 @@ for (const stack of ['node', 'python']) {
   cmd(['cleanup'], 2)
 }
 assert.equal(manage('space', '--all').projects.length, 2)
+const overlap = path.join(tmp, 'overlap')
+for (const name of ['migration', 'batches', 'runs', 'v2']) {
+  const root = path.join(overlap, name)
+  run(tmp, [process.execPath, gen, 'init', root, 'python', '--apply'], 2, { PROJECT_ARCHIVE_ROOT: overlap })
+  assert.ok(!fs.existsSync(overlap))
+}
 const shared = { PROJECT_ARCHIVE_ROOT: path.join(tmp, 'together') }
 const targets = []
 for (const stack of ['node', 'python']) {
