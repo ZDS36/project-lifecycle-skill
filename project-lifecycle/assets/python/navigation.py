@@ -81,10 +81,11 @@ def guard():
     require(budget(a,80,3072) and all(len(s)<=280 for s in a.splitlines()),'entry budget')
     for marker in CONFIG['anchors']:
         require(marker in a,'missing anchor: '+marker)
-    for text in [a,c]:
+    for text,folder in [(a,''),(c,'docs/')]:
         require('README.md' in text and not re.search(r'(?:node|python3?|npm|pnpm|yarn|pytest)\s+(?:run\s+)?(?:scripts/|test|check|verify|bench)',text,re.I),'command routing')
-        for p in re.findall(r'\]\(([^#)\s]+)',text):
-            checked(ROOT,p)
+        for href in re.findall(r'\]\(([^#)\s]+)',text):
+            # Only docs/ can step up once. Keep all other components subject to checked().
+            checked(ROOT,href[3:] if folder and href.startswith('../') else folder+href.removeprefix('./'))
     require('离线验收' in r and 'scripts/lifecycle.py check' in r,'missing check')
     require(set(CONFIG['exclude']).issubset(content('.gitignore').splitlines()),'ignore coverage')
     warnings=[]

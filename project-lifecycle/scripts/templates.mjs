@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 const assets = fileURLToPath(new URL('../assets/', import.meta.url))
-export const VERSION = '1.4.0'
+export const VERSION = '1.4.1'
 const stacks = ['node', 'js', 'ts', 'python', 'web']
 function validSegment(part) {
   return (
@@ -98,6 +98,12 @@ export function templates(stack, name) {
     files[p] = doc(s)
   }
   const folder = path.join(assets, py ? 'python' : 'js')
+  // Keep the project usable without the installed skill. Share one self-contained section.
+  const integrity = fs.readFileSync(new URL('../references/acceptance.md', import.meta.url), 'utf8')
+    .replaceAll('\r\n', '\n')
+    .split(/(?=^## )/m)
+    .find((part) => part.startsWith('## 功能完整性\n'))
+  if (!integrity?.includes('\n- ')) throw Error('missing functional review guidance')
   for (const file of fs.readdirSync(folder))
     if (file.endsWith('.' + ext))
       files['scripts/' + file] = fs.readFileSync(path.join(folder, file), 'utf8')
@@ -112,6 +118,7 @@ ${name} · ${stack} · 模板 ${VERSION}。仅按明确要求写交接。
 # 验收
 写前按 [README](README.md#离线验收) 建批备份。L0 文案自查，L1 局部由主 Agent 定向验收。
 跨模块行为或重大重构 L2 至少 2 位独立只读子 Agent。权限、隔离、关键并发与状态转换、恢复、不可逆迁移或正式发布 L3 至少 3 位。按最高风险升档，先补拍快照。审查不足只能待复审。
+重构、迁移、全面优化、兼容或功能调整、疑似退化及发布或完整交付前，按[功能完整性](docs/CONTRACTS.md#功能完整性)判断历史对照范围。
 # 开发
 先查[地图](docs/MAP.md)，按需读[契约](docs/CONTRACTS.md)和测试，约 200 行一段。略过无关内容和长日志，缺证据就扩查。
 充分探索，优先复用，精简改动和输出，保留功能、证据与验收。用本地脚本，不主动加载全局技能。按批筛查，无关改进只给建议。
@@ -121,13 +128,14 @@ ${name} · ${stack} · 模板 ${VERSION}。仅按明确要求写交接。
     'docs/CONTRACTS.md',
     `
 # 模块契约
-按主题原地维护职责、稳定接口、数据归属、并发约束、失败语义及验证路径。验收命令见 [README](README.md#离线验收)。
+按主题原地维护职责、稳定接口、数据归属、并发约束、失败语义及验证路径。验收命令见 [README](../README.md#离线验收)。
 ## 示例
 greet 接收名称并返回问候语。改动返回格式需要复核调用方和展示断言。
 ## 维护与审查
 修改规则先核对旧规则、新规则和影响。优先纯函数与依赖注入，缺陷先复现。按模块组织测试，禁止截取源码后动态执行。源码 600 行、逻辑行 400 字符为建议，偏离需给依据。
 L2 分查需求回归和异常边界，L3 加查交付可信度。至少一人主动找反例，首轮不共享结论。按最终版本核对证据，不能用不同版本的局部结果拼接通过。
 周期仅对有效工作批次计数，正常 5、连续两次稳定 10、风险 3。低风险自动优化须与当前目标直接相关且能验证行为不变。
+${integrity.trimEnd()}
 `,
   )
   add(
@@ -186,10 +194,12 @@ ${cmd} check-git
 将 BATCH_ID 和 RUN_ID 换为本次输出。status 提供未批准的 reviewDraft 和 L1 影响范围，保存到项目外，经真实复核再填写。多个相关单测的 RUN_ID 可用英文逗号连写，无空格。批次类别 work、format、maintenance。L0 的 RUN_ID 用短横线。
 REVIEW_JSON 为项目外的人工或独立审查记录路径。按 status 返回的 id、digest 填入同名字段，L0/L1 加 passed 布尔值和 summary 字符串。
 L2/L3 加 blockers 数量、specialistsPassed 布尔值和 reviews 数组。每项为 reviewer、scope、digest、evidence 和 status，状态 pass 表示该人已通过。脚本只核验结构与摘要，真实身份与证据由主审核实。不能伪造审查。
+按[功能完整性](docs/CONTRACTS.md#功能完整性)复核时，结论并入 summary 或 reviews 的 evidence，阻断项计入 blockers。
 可选的 signals 数组记录有证据的 regression、architecture、slow-tests、drift、budget、open-issues、performance。用 unknown 标明趋势数据不全。当前任务范围外的建议留给显式维护。脚本只在有效工作批次到期时返回新筛查结果。
 每个测试入口登记唯一 id、文件与预期断言用例数 count。模块测试的额外依赖在 inputs 登记；运行器还会绑定地图关联文件、测试文件和脚本。动态依赖不明时扩大验证范围，不能只看单测的摘要。
 当 status 为 pending 时只能本地补验。任何失败或受阻都不能宣称全通过。门槛和用例数按 scripts/manifest.json 维护，新增测试要同步登记。
 ## 归档（沿用上面的运行器前缀）
+- 明确放弃任务且已停工时用 cancel BATCH_ID。仅关闭该批次，保留改动，固定原件和证据，不计通过。暂停或关机无需取消。
 - status --open 查未完成编号。scratch BATCH_ID 分配独立目录，有后台占用时在该工作或测试步骤目录留 .pl-active，未退出不授权处理。停用后 done BATCH_ID 目录末段 登记一次性文件。正式回归放 test。审查 JSON 可用 attachments 数组列出批次内 scratch/ 或归档内 runs/ 相对文件路径，resolved 列已核实解决的失败运行编号。pin 为 true 时同时保存验收后内容（局部批次仅记录登记路径），正式发布 release 必须 L3。pin BATCH_ID 只固定已存的恢复点。
 - space 查大小（字节）与去重。cleanup 只预览，archive.keep 可改数量。归档、保护与证据保留，清理只涉及已封存且不再引用的内容及成功任务登记的临时文件。未完成、失败、异常和未知文件保留。
 - 默认手动。全局、项目规则与授权均允许时才可同时设置清单 archive.cleanup 和当次 PL_CLEANUP 为 confirm 或 auto。confirm 须出示清单获准后 cleanup apply PLAN，双 auto 才可在 after 自动处理。手动模式须明确同意放弃对应恢复点和隔离文件后才用 cleanup prepare PLAN，仅按其返回的独立目录内新路径手动处理，禁止照预览原路径删除。不得绕过删除限制。

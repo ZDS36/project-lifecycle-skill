@@ -85,7 +85,7 @@ export function transaction(fn) {
     if (names(path.dirname(f)).some((x) => x.startsWith(seq + '.') && x !== seq + '.lock'))
       fail('retry concurrent change')
     const result = fn()
-    if (result?.status === 'pass' && uuid(result.id)) {
+    if (['pass', 'cancelled'].includes(result?.status) && uuid(result.id)) {
       suffix = result.id + '.' + hash(read(join(archive, 'batches', result.id), 'final.json'))
     }
     return result
@@ -128,7 +128,7 @@ export function seal(d, b, r, result) {
   result.pin = r.pin === true || r.release === true
   result.records = records(d)
   result.runs = {}
-  for (const id of result.level === 'L0' ? [] : result.run.split(',')) {
+  for (const id of result.level === 'L0' || result.status === 'cancelled' ? [] : result.run.split(',')) {
     const dir = join(archive, 'runs', id)
     result.runs[id] = ['plan.json', 'result.json'].map((p) => hash(read(dir, p)))
   }
@@ -277,8 +277,9 @@ function finalRecord(d, id, expected, a) {
     !expected ||
     hash(bytes) !== expected ||
     f.id !== id ||
-    f.status !== 'pass' ||
-    hash(read(d, f.report)) !== f.evidence
+    (f.status === 'cancelled'
+      ? f.pin !== true
+      : f.status !== 'pass' || hash(read(d, f.report)) !== f.evidence)
   )
     fail('unsealed batch ' + id)
   const rec = records(d)
@@ -375,7 +376,7 @@ export function inspect(project = root, a = archive, policy = config.archive || 
         for (const sha of Object.values(m.files)) if (!m.partial || sha !== null) hashes.push(sha)
       }
       if (p.startsWith('done-') && !uuid(p.slice(5, -5))) fail('wrong scratch')
-      if (!unfinished && p.startsWith('done-')) add(join(d, 'scratch', p.slice(5, -5)), m.files, id)
+      if (f.status === 'pass' && p.startsWith('done-')) add(join(d, 'scratch', p.slice(5, -5)), m.files, id)
     }
     if (!retired && (f.pin || exists(join(d, 'pin.json')))) pinned.add(id)
     closed.set(id, { f, retired, hashes })
@@ -415,14 +416,14 @@ export function inspect(project = root, a = archive, policy = config.archive || 
       fail('invalid run receipt')
     if (Object.keys(r.scratch || {}).some((p) => !r.steps.some((_, i) => p.startsWith('scratch-' + i + '/'))))
       fail('unknown step')
-    if (!id || (closed.has(id) && !open.includes(id))) runs.push([dir, r, id])
+    if (!id || closed.get(id)?.f.status === 'pass') runs.push([dir, r, id])
   }
   for (const [dir, r, id] of runs) if (!blocked.has(id)) add(dir, r.scratch || {}, id || null)
   const ordinary = []
   for (const id of order.keys()) {
     const entry = closed.get(id)
     if (!entry) fail('missing historical record')
-    if (entry.retired) continue
+    if (entry.retired || entry.f.status === 'cancelled') continue
     if (entry.f.point !== 'per-file') lastFull = id
     if (entry.f.changed.length && !pinned.has(id) && !blocked.has(id)) ordinary.push(id)
   }

@@ -36,6 +36,20 @@ for (const stack of ['node', 'python']) {
     ? [process.env.PL_PYTHON || 'python', '-B', 'scripts/lifecycle.py']
     : [process.execPath, 'scripts/lifecycle.mjs']
   const cmd = (args, exit) => run(d, [...cli, ...args], exit)
+  const contract = path.join(d, 'docs/CONTRACTS.md')
+  const text = fs.readFileSync(contract, 'utf8')
+  write(contract, text + '\n[Map](MAP.md) [History](./HISTORY.md)\n')
+  cmd(['audit'])
+  write(contract, text + '\n[Broken](README.md)\n')
+  cmd(['audit'], 2)
+  write(contract, text + '\n[Outside](../../README.md)\n')
+  assert.match(cmd(['audit'], 2).reason, /invalid relative path/)
+  write(contract, text)
+  const rules = path.join(d, 'AGENTS.md')
+  const originalRules = fs.readFileSync(rules, 'utf8')
+  write(rules, originalRules + '\n[Outside](../README.md)\n')
+  assert.match(cmd(['audit'], 2).reason, /invalid relative path/)
+  write(rules, originalRules)
   const manifest = path.join(d, 'scripts/manifest.json'),
     cfg = JSON.parse(fs.readFileSync(manifest))
   const src = cfg.map[0].file,
@@ -91,6 +105,25 @@ for (const stack of ['node', 'python']) {
   cfg.release.push('rates.json')
   cfg.runtimeRequired = ['rates.json']
   write(manifest, cfg)
+  // A green price test can miss both a pre-existing and a new command failure.
+  const entry = py ? 'src/order.py' : 'src/order.mjs'
+  const order = (cwd, action) => run(cwd, [...cli.slice(0, -1), entry, action])
+  write(
+    path.join(d, entry),
+    py
+      ? 'import sys, json\nfrom price import price\nfrom pathlib import Path\n' +
+        'n = json.loads(Path("rates.json").read_text())["units"].get(sys.argv[1])\nprint(json.dumps(price()*n if n else None))\n'
+      : 'import fs from "node:fs"\nimport {price} from "./price.mjs"\n' +
+        'const n=JSON.parse(fs.readFileSync("rates.json")).units[process.argv[2]]\nconsole.log(JSON.stringify(n ? price()*n : null))\n',
+  )
+  const configure = (units) => write(path.join(d, 'rates.json'), { price: 12, units })
+  const stable = at(stack + '-stable')
+  const start = at(stack + '-start')
+  configure({ quote: 1, pair: 2, dozen: 12, classic: 1 })
+  cmd(['export-clean', stable, 'release'])
+  configure({ quote: 1, dozen: 12, classic: 1, triple: 3 })
+  cmd(['export-clean', start, 'release'])
+  configure({ quote: 1, dozen: 0, triple: 3 })
   const verified = cmd(['verify-export', good])
   assert.equal(verified.verified, true)
   assert.equal(verified.passed, 4)
@@ -100,6 +133,21 @@ for (const stack of ['node', 'python']) {
   const release = at(stack + '-release')
   cmd(['export-clean', release, 'release'])
   assert.equal(JSON.parse(fs.readFileSync(path.join(release, 'rates.json'))).price, 12)
+  for (const [action, expected] of Object.entries({
+    pair: [24, null, null, null],
+    dozen: [144, 144, null, null],
+    classic: [12, 12, null, null],
+    triple: [null, 36, 36, 36],
+    quote: [12, 12, 12, 12],
+  })) {
+    assert.deepEqual([stable, start, good, release].map((cwd) => order(cwd, action)), expected, action)
+  }
+  // Downstream packaging drops a feature present only since the starting workspace.
+  const packed = at(stack + '-packed')
+  cmd(['export-clean', packed, 'release'])
+  write(path.join(packed, 'rates.json'), { price: 12, units: { quote: 1, dozen: 0 } })
+  assert.equal(order(packed, 'quote'), 12)
+  assert.equal(order(packed, 'triple'), null)
   cfg.tests[2].inputs = [src.replace('demo', 'Demo')]
   write(manifest, cfg)
   cmd(['audit'], 2)

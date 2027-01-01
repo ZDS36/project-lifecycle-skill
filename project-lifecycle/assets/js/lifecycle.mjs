@@ -207,6 +207,7 @@ const usage = {
   extend: [2, Infinity],
   escalate: [2, 2],
   status: [1, 1],
+  cancel: [1, 1],
   after: [3, 3],
   screen: [0, 0],
   space: [0, 0],
@@ -275,7 +276,7 @@ function main([action, ...args]) {
 try {
   const result = main(process.argv.slice(2))
   console.log(JSON.stringify(result))
-  if (result.status && result.status !== 'pass') process.exitCode = 1
+  if (result.status && !['pass', 'cancelled'].includes(result.status)) process.exitCode = 1
 } catch (e) {
   console.error(JSON.stringify({ status: 'blocked', reason: redact(e.message) }))
   process.exitCode = 2

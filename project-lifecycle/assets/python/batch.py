@@ -27,7 +27,10 @@ def state(name,opened=True):
     require(not opened or not (d/'final.json').exists(),'batch closed')
     if (d/'final.json').exists():
         final=read(checked(d,'final.json'))
-        require(final['id']==name and final['status']=='pass' and digest(checked(d,final['report']).read_bytes())==final['evidence'],'final record mismatch')
+        require(final['id']==name and (final['status']=='cancelled' or
+                final['status']=='pass' and digest(checked(d,final['report']).read_bytes())==final['evidence']),'final record mismatch')
+    elif b.get('format')==2:
+        require(name not in store.history(),'missing final record')
     return d,b
 
 def modern(d):
@@ -259,8 +262,19 @@ def batch(action,args):
         return finalize(name,*rest)
     d,b=state(name,action not in ('status','restore','pin'))
     closed=(d/'final.json').exists()
-    if modern(d) and closed:
-        store.check_closed(d,name)
+    final=store.check_closed(d,name) if modern(d) and closed else None
+    cancelled=dict(id=name,status='cancelled',closed=True)
+    if action=='cancel':
+        # Keep originals and pending evidence without accepting unfinished edits.
+        base,_=validate(d,b)
+        record=dict(cancelled,time=now(),point=base['point'],cycle=store.latest())
+        store.seal(d,b,dict(pin=True),record)
+        save(d/'final.json',record)
+        return cancelled
+    if final and final['status']=='cancelled':
+        require(action in ('status','restore'),'batch cancelled')
+        if action=='status':
+            return cancelled
     if (d/'retired.json').exists():
         require(action=='status','retired')
         return dict(id=name,closed=True,retired=True,restorable=False)

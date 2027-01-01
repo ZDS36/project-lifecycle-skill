@@ -114,7 +114,7 @@ USAGE = {
     'unit': (1, 2), 'check': (0, 1), 'verify': (0, 1), 'audit': (0, 0),
     'sync-map': (0, 1), 'refs': (1, 1), 'check-git': (0, 0), 'export-clean': (1, 2),
     'before': (2, sys.maxsize), 'extend': (2, sys.maxsize), 'escalate': (2, 2),
-    'status': (1, 1), 'after': (3, 3), 'screen': (0, 0),
+    'status': (1, 1), 'cancel': (1, 1), 'after': (3, 3), 'screen': (0, 0),
 }
 
 def main(action=None,*args):
@@ -176,7 +176,7 @@ if __name__=='__main__':
     try:
         result=main(*sys.argv[1:])
         print(json.dumps(result,ensure_ascii=True))
-        sys.exit(0 if result.get('status','pass')=='pass' else 1)
+        sys.exit(0 if result.get('status','pass') in ('pass','cancelled') else 1)
     except Exception as exc:
         print(json.dumps(dict(status='blocked',reason=redact(str(exc))),ensure_ascii=True),file=sys.stderr)
         sys.exit(2)

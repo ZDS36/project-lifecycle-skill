@@ -125,7 +125,7 @@ export function guard() {
   validatePaths(files)
   if (!budget(a, 80, 3072) || a.split('\n').some((s) => [...s].length > 280)) fail('entry budget')
   for (const marker of config.anchors) if (!a.includes(marker)) fail('missing anchor: ' + marker)
-  for (const text of [a, c]) {
+  for (const [text, dir] of [[a, ''], [c, 'docs/']]) {
     if (
       !text.includes('README.md') ||
       /(?:node|python3?|npm|pnpm|yarn|pytest)\s+(?:run\s+)?(?:scripts\/|test|check|verify|bench)/i.test(
@@ -133,7 +133,10 @@ export function guard() {
       )
     )
       fail('command routing')
-    for (const m of text.matchAll(/\]\(([^#)\s]+)/g)) checked(root, m[1])
+    for (const [, href] of text.matchAll(/\]\(([^#)\s]+)/g)) {
+      // Only docs/ can step up once. Keep all other components subject to checked().
+      checked(root, dir && href.startsWith('../') ? href.slice(3) : dir + href.replace(/^\.\//, ''))
+    }
   }
   if (!r.includes('离线验收') || !r.includes('scripts/lifecycle.mjs check')) fail('missing check')
   const patterns = content('.gitignore').split(/\r?\n/)

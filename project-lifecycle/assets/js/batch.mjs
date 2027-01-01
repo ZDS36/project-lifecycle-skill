@@ -46,9 +46,10 @@ function state(id) {
   if (b.id !== id || b.project !== hash(root) || !levels.includes(b.level)) fail('wrong batch')
   if (fs.existsSync(path.join(d, 'final.json'))) {
     const f = json(checked(d, 'final.json'))
-    if (f.id !== id || f.status !== 'pass' || hash(fs.readFileSync(checked(d, f.report))) !== f.evidence)
+    if (f.id !== id || (f.status !== 'cancelled' &&
+        (f.status !== 'pass' || hash(fs.readFileSync(checked(d, f.report))) !== f.evidence)))
       fail('final record mismatch')
-  }
+  } else if (b.format === 2 && history().some(([sealed]) => sealed === id)) fail('missing final record')
   return { d, b }
 }
 function openBatch(id) {
@@ -377,7 +378,21 @@ export function batch(action, [id, ...args]) {
   if (action === 'status' && id === '--open') return openIds()
   const { d, b } = state(id)
   const closed = fs.existsSync(path.join(d, 'final.json'))
-  if (b.format === 2 && closed) checkClosed(d, id)
+  const final = b.format === 2 && closed ? checkClosed(d, id) : null
+  const cancelled = { id, status: 'cancelled', closed: true }
+  if (action === 'cancel') {
+    if (closed) fail('batch closed')
+    // Seal only existing backups and pending evidence. Never snapshot unfinished edits as accepted.
+    const base = validate(d, b)
+    const record = { ...cancelled, time: Date.now(), point: base.point, cycle: latest()?.cycle }
+    seal(d, b, { pin: true }, record)
+    save(path.join(d, 'final.json'), record)
+    return cancelled
+  }
+  if (final?.status === 'cancelled' && action !== 'restore') {
+    if (action === 'status') return cancelled
+    fail('batch cancelled')
+  }
   if (fs.existsSync(path.join(d, 'retired.json'))) {
     if (action === 'status') return { id, closed: true, retired: true, restorable: false }
     fail('retired')

@@ -63,12 +63,29 @@ for (const file of [
     links++
   }
 }
+const acceptance = read(refs + '/acceptance.md').replaceAll('\r\n', '\n')
+const section = '## 功能完整性'
+const start = acceptance.indexOf(section)
+const end = acceptance.indexOf('\n## ', start + section.length)
+assert.ok(start >= 0 && end > start, 'missing functional review guidance')
+const guidance = acceptance.slice(start, end).trim()
+assert.match(guidance, /稳定版[\s\S]*起点[\s\S]*候选/)
 for (const stack of ['node', 'js', 'ts', 'python', 'web']) {
   const files = templates(stack, 'sample')
   const rules = files['AGENTS.md']
   assert.match(rules, /探索.*复用.*验收/)
   assert.match(rules, /L2 至少 2 位独立只读子 Agent/)
   assert.match(rules, /L3 至少 3 位/)
+  assert.ok(rules.includes('docs/CONTRACTS.md#功能完整性'))
+  assert.ok(files['README.md'].includes('docs/CONTRACTS.md#功能完整性'))
+  assert.equal(files['docs/CONTRACTS.md'].split(guidance).length, 2)
+  for (const doc of ['AGENTS.md', 'docs/CONTRACTS.md']) {
+    const [, href] = files[doc].match(/\[README\]\(([^)]+)\)/) || []
+    assert.ok(href, doc)
+    const target = new URL(href, 'file:///sample/' + doc)
+    assert.equal(decodeURI(target.href), 'file:///sample/README.md#离线验收')
+    assert.match(files['README.md'], /^## 离线验收$/m)
+  }
   assert.ok(Buffer.byteLength(rules) <= 3072 && rules.trim().split('\n').length <= 80)
   const manifest = JSON.parse(files['scripts/manifest.json'])
   assert.equal(manifest.version, VERSION)

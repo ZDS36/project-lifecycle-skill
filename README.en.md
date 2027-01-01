@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · **English**　[![CI](https://github.com/ZDS36/project-lifecycle-skill/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/ZDS36/project-lifecycle-skill/actions/workflows/check.yml) · [Apache-2.0](LICENSE)
 
-**Just type `$project-lifecycle` and describe your goal.** Codex selects a workflow using your request and the project context. Version 1.4.0 keeps all six original commands.
+**Just type `$project-lifecycle` and describe your goal.** Codex selects a workflow using your request and the project context. Version 1.4.1 keeps all six original commands.
 
 ~~~text
 $project-lifecycle Find the gaps in this project's tests. Give me recommendations only.
@@ -81,7 +81,11 @@ Append your task to the command. Explicit modes respect preview and read-only li
 
 </details>
 
-## Less repeated work in 1.4.0
+## Functional review in 1.4.1
+
+For major refactors and full deliveries, [reviewers](project-lifecycle/references/acceptance.md#功能完整性) compare the stable version, starting workspace and candidate. This can reveal missing features that predate the task. Separate authorized changes from old and new regressions, then assess delivery risk. Scripts cannot decide which features to restore.
+
+## Less repeated work
 
 For a missing payment, trace the existing exporter and its callers, reproduce the failure in a test and fix the shared cause. Reuse verified information while inputs and conditions hold. Summarize long logs and retain the evidence, risks and gaps.
 

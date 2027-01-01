@@ -72,7 +72,7 @@ def transaction(fn):
     try:
         require(not stale(),'retry concurrent change')
         result=fn()
-        if result.get('status')=='pass' and uid(result.get('id')):
+        if result.get('status') in ('pass','cancelled') and uid(result.get('id')):
             ident=result['id']
             suffix=ident+'.'+digest(raw(ARCHIVE/'batches'/ident,'final.json'))
         return result
@@ -101,7 +101,7 @@ def seal(d,b,r,result):
         return
     result['resolved']=[x for x in r.get('resolved',[]) if uid(x)]
     result.update(pin=r.get('pin') is True or r.get('release') is True,records=records(d),runs={},attachments={})
-    if result['level']!='L0':
+    if result['status']!='cancelled' and result['level']!='L0':
         for run in result['run'].split(','):
             result['runs'][run]=[digest(raw(ARCHIVE/'runs'/run,p)) for p in ('plan.json','result.json')]
     for name in result['records']:
@@ -223,7 +223,11 @@ def check_closed(d,ident,order=None):
         order=history()
     b=raw(d,'final.json')
     f=json.loads(b)
-    require(digest(b)==order.get(ident) and f['id']==ident and f['status']=='pass' and digest(raw(d,f['report']))==f['evidence'],'unsealed batch')
+    require(digest(b)==order.get(ident) and f['id']==ident,'unsealed batch')
+    if f['status']=='cancelled':
+        require(f['pin'] is True,'unprotected cancellation')
+    else:
+        require(f['status']=='pass' and digest(raw(d,f['report']))==f['evidence'],'unsealed batch')
     require(records(d)==f['records'],'record changed')
     for run,sums in f['runs'].items():
         folder=ARCHIVE/'runs'/run
@@ -282,7 +286,7 @@ def inspect(detail=False):
                 hashes.extend(s for s in m['files'].values() if not m.get('partial') or s is not None)
             if p.startswith('done-'):
                 require(uid(p[5:-5]),'wrong scratch')
-                if not unfinished:
+                if f.get('status')=='pass':
                     add(d/'scratch'/p[5:-5],m['files'],ident)
         if not retired and (f.get('pin') or (d/'pin.json').exists()):
             pinned.add(ident)
@@ -311,7 +315,7 @@ def inspect(detail=False):
         require(receipt['project']==OWNER and receipt['run']==run and receipt['hash']==digest(raw(folder,'result.json')) and receipt['plan']==digest(raw(folder,'plan.json')),'invalid run receipt')
         allowed=tuple(f'scratch-{i}/' for i in range(len(r['steps'])))
         require(all(p.startswith(allowed) for p in r.get('scratch',{})),'unknown step')
-        if not ident or ident in closed and ident not in opened:
+        if not ident or ident in closed and closed[ident][0].get('status')=='pass':
             runs.append((folder,r,ident))
     for folder,r,ident in runs:
         if ident not in blocked:
@@ -319,7 +323,7 @@ def inspect(detail=False):
     ordinary=[]
     for ident in order:
         f,retired,_=closed[ident]
-        if retired:
+        if retired or f['status']=='cancelled':
             continue
         if f['point']!='per-file':
             last_full=ident

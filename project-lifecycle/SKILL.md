@@ -3,7 +3,7 @@ name: project-lifecycle
 description: "Explicit Codex project lifecycle skill. Select $project-lifecycle and describe the goal in natural language, or use init, adopt, develop, audit, upgrade or evolve."
 ---
 
-# Project Lifecycle 1.4.0
+# Project Lifecycle 1.4.1
 
 仅在用户点名或选中时使用。用用户的语言简述目标和范围，按需查阅，遵循指定输出格式。不要求记命令或重复授权。
 
@@ -25,7 +25,7 @@ description: "Explicit Codex project lifecycle skill. Select $project-lifecycle 
 - 仅点名技能时只读引导，给一两个选项。空目录问用途和使用场景，旧工程建议先体检再决定接管，已接管时结合目标建议下一步或预览新版。旧计划和旧授权不触发写入。只问全局安装时直接说明，不迁移项目。
 - 复用可信现状。必要时从技能目录运行 `node scripts/context.mjs TARGET`（目标绝对路径），只查目录和锁，不联网或执行项目代码。状态不明、锁异常或前提不符（如已有业务却指定 init）时保留原意，只读说明并核对，禁止猜测覆盖或自行改用写入模式。
 - 只给模式名不授权写入。咨询和方案只读。初始化、接管、迁移预览保留原模式，只比差异。显式 audit 即使另有写入要求也只报告，说明如何另行发起。子命令不解除限制。只读和预览不改进度、不建批次、不跑写日志的测试、不加 `--apply`。
-- 明确实施时逐项核对授权并推进。改前查项目 AGENTS.md 和相关地图，按[验收](references/acceptance.md)判级，先备份后写入。报告结果、证据和缺口。脚本不能替代独立复审。
+- 明确实施时核对授权。改前查项目 AGENTS.md 和相关地图，按[验收](references/acceptance.md)判级并判断是否需对照稳定版，先备份后写入。报告结果、证据和缺口。脚本不能替代独立复审。
 - 测试限本地隔离、虚构数据、随机回环端口。禁用真实账号和生产服务，禁止未授权清理。受管归档按生效规则和[开发指引](references/develop.md)处理，禁止规避删除限制。保留失败证据和其他会话改动。调用本身不授权发布、推送、修改全局配置或删除。
 
 ## 澄清
